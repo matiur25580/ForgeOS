@@ -15,10 +15,18 @@ import { env } from "./config/env.js";
 import { databaseReady } from "./config/database.js";
 import { errorHandler, notFoundHandler } from "./middleware/error-handler.js";
 import { requestContext } from "./middleware/request-context.js";
+import { requestLogger } from "./middleware/request-logger.js";
+
+let draining = false;
+
+export function markDraining(): void {
+  draining = true;
+}
 
 export const app = express();
 app.disable("x-powered-by");
 app.use(requestContext);
+app.use(requestLogger);
 app.use(helmet());
 app.use(cors({ origin: env.WEB_ORIGIN, credentials: true, methods: ["GET", "POST", "PATCH", "PUT", "DELETE"] }));
 app.use(express.json({ limit: "1mb" }));
@@ -38,8 +46,9 @@ app.get(`${env.API_PREFIX}/health/live`, (_req, res) => {
   res.status(200).json({ success: true, data: { status: "live", service: "forgeos-api" } });
 });
 app.get(`${env.API_PREFIX}/health/ready`, (_req, res) => {
-  const ready = databaseReady();
-  res.status(ready ? 200 : 503).json({ success: ready, data: { status: ready ? "ready" : "not_ready", dependencies: { mongodb: ready ? "connected" : "disconnected" } } });
+  const mongoConnected = databaseReady();
+  const ready = mongoConnected && !draining;
+  res.status(ready ? 200 : 503).json({ success: ready, data: { status: ready ? "ready" : "not_ready", dependencies: { mongodb: mongoConnected ? "connected" : "disconnected" }, draining } });
 });
 app.use(notFoundHandler);
 app.use(errorHandler);
