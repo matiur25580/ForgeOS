@@ -15,7 +15,6 @@ export const qualityRouter = Router();
 qualityRouter.use(authenticate);
 const managers = ["owner", "admin", "plant_manager", "quality_manager"];
 const inspectors = [...managers, "quality_inspector"];
-const writers = [...inspectors, "production_supervisor"];
 const pageData = (page: number, limit: number, total: number) => ({ page, limit, total, pages: Math.ceil(total / limit) });
 
 qualityRouter.get("/plans", async (req, res, next) => {
