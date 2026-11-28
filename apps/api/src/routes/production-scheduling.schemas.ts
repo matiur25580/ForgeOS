@@ -21,6 +21,8 @@ export const createProductionScheduleSchema = z.object({
   notes: z.string().trim().max(500).optional()
 }).strict().superRefine((value, context) => {
   if (!Number.isFinite(value.scheduledStartAt.getTime())) context.addIssue({ code: "custom", path: ["scheduledStartAt"], message: "A valid start time is required." });
+  if (value.resourceType === "asset" && (!value.assetId || value.workCellCode)) context.addIssue({ code: "custom", path: ["assetId"], message: "An asset resource requires only assetId." });
+  if (value.resourceType === "work_cell" && (!value.workCellCode || value.assetId)) context.addIssue({ code: "custom", path: ["workCellCode"], message: "A work-cell resource requires only workCellCode." });
 });
 
 export const updateProductionScheduleSchema = z.object({
