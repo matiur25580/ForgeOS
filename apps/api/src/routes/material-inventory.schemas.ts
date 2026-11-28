@@ -2,7 +2,7 @@ import { z } from "zod";
 import { MATERIAL_CATEGORIES, MATERIAL_STATUSES, MATERIAL_UNITS } from "../models/material.model.js";
 import { INVENTORY_LOT_STATUSES } from "../models/inventory-lot.model.js";
 
-const objectId = z.string().regex(/^[a-f\\d]{24}$/i);
+const objectId = z.string().regex(/^[a-f\d]{24}$/i);
 const code = (max: number) => z.string().trim().min(2).max(max).regex(/^[A-Za-z0-9][A-Za-z0-9_-]*$/).transform(value => value.toUpperCase());
 const quantity = z.number().finite().positive().max(1000000000).refine(value => Number.isInteger(value * 1000), { message: "Quantity supports at most three decimal places." });
 
