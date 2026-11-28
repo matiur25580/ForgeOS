@@ -107,7 +107,7 @@ workforceRouter.get("/:userId/capacity", requireRoles(...managers), async (req, 
     const scheduledMinutes = workOrders.reduce((sum, order) => sum + (order.estimatedEffortMinutes ?? 0), 0);
     const weekMilliseconds = 7 * 24 * 60 * 60 * 1000;
     let availableCapacity = 0;
-    let capacityCursor = new Date(from);
+    let capacityCursor = new Date(from.getTime());
     while (capacityCursor < to) {
       const weekStart = new Date(capacityCursor.getTime());
       const day = (weekStart.getUTCDay() + 6) % 7;
