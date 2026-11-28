@@ -14,9 +14,11 @@ import { operationsIntelligenceRouter } from "./routes/operations-intelligence.r
 import { env } from "./config/env.js";
 import { databaseReady } from "./config/database.js";
 import { errorHandler, notFoundHandler } from "./middleware/error-handler.js";
+import { requestContext } from "./middleware/request-context.js";
 
 export const app = express();
 app.disable("x-powered-by");
+app.use(requestContext);
 app.use(helmet());
 app.use(cors({ origin: env.WEB_ORIGIN, credentials: true, methods: ["GET", "POST", "PATCH", "PUT", "DELETE"] }));
 app.use(express.json({ limit: "1mb" }));
