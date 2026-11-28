@@ -34,7 +34,7 @@ export async function validateTechnicianCapacity(input: TechnicianCapacityInput)
     return { ok: false, code: "TECHNICIAN_SKILL_MISMATCH", message: "The technician does not hold every required skill for this work order.", details: { missingSkills } };
   }
 
-  const weekStart = new Date(input.startAt);
+  const weekStart = new Date(input.startAt.getTime());
   const day = (weekStart.getUTCDay() + 6) % 7;
   weekStart.setUTCHours(0, 0, 0, 0);
   weekStart.setUTCDate(weekStart.getUTCDate() - day);
