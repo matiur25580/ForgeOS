@@ -137,7 +137,7 @@ maintenanceRouter.post("/", requireRoles(...managers), async (req, res, next) =>
           ...(created.scheduledWorkStartAt ? { scheduledWorkStartAt: created.scheduledWorkStartAt.toISOString() } : {}),
           ...(created.scheduledWorkEndAt ? { scheduledWorkEndAt: created.scheduledWorkEndAt.toISOString() } : {}),
           ...(created.estimatedEffortMinutes !== undefined ? { estimatedEffortMinutes: created.estimatedEffortMinutes } : {}),
-          requiredSkills: created.requiredSkills,
+          requiredSkills: created.requiredSkills.join(","),
           ...(created.plannedDowntimeStartAt ? { plannedDowntimeStartAt: created.plannedDowntimeStartAt.toISOString() } : {}),
           ...(created.plannedDowntimeEndAt ? { plannedDowntimeEndAt: created.plannedDowntimeEndAt.toISOString() } : {})
         }
@@ -186,7 +186,7 @@ maintenanceRouter.patch("/:workOrderId/assign", requireRoles(...managers), async
       const workOrder = await MaintenanceWorkOrder.findOne({ _id: workOrderId, organizationId: req.auth!.organizationId }).session(session);
       if (!workOrder) return { notFound: true } as const;
       if (!["requested", "assigned"].includes(workOrder.status)) return { conflict: { code: "ASSIGNMENT_LOCKED", message: "Assignments can only change before work starts." } } as const;
-      if (!workOrder.scheduledWorkStartAt || !workOrder.scheduledWorkEndAt || workOrder.estimatedEffortMinutes === undefined) {
+      if (!workOrder.scheduledWorkStartAt || !workOrder.scheduledWorkEndAt || workOrder.estimatedEffortMinutes == null) {
         return { conflict: { code: "WORK_WINDOW_REQUIRED", message: "Add a scheduled work window and estimated effort before assigning a technician." } } as const;
       }
       const member = await Membership.findOne({ userId: assignedTechnicianId, organizationId: req.auth!.organizationId, status: "active", role: { $in: ["maintenance_technician", "maintenance_manager"] } }).session(session).select("_id").lean();
