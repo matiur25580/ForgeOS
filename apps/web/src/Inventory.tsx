@@ -20,7 +20,8 @@ const label = (value: string) => value.replaceAll("_", " ");
 export function Inventory({ token, profile }: InventoryProps) {
   const [materials, setMaterials] = useState<Material[]>([]);
   const [lots, setLots] = useState<Lot[]>([]);
-  const [movements, setMovements] = useState<Movement[]>([]);\n  const [stockTotals, setStockTotals] = useState<{ materialId: string; onHand: number }[]>([]);
+  const [movements, setMovements] = useState<Movement[]>([]);
+  const [stockTotals, setStockTotals] = useState<{ materialId: string; onHand: number }[]>([]);
   const [plants, setPlants] = useState<Plant[]>([]);
   const [busy, setBusy] = useState(false), [error, setError] = useState(""), [notice, setNotice] = useState("");
   const [materialForm, setMaterialForm] = useState({ materialCode: "", name: "", category: "raw_material", unitOfMeasure: "kg", reorderPoint: "0" });
