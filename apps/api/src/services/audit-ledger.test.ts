@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { AUDIT_GENESIS_HASH, calculateAuditHash, normalizeAuditMetadata } from "../services/audit-ledger.service.js";
+import { AUDIT_GENESIS_HASH, calculateAuditHash, normalizeAuditMetadata, verifyAuditEntries } from "../services/audit-ledger.service.js";
 
 const base = {
   organizationId: "507f1f77bcf86cd799439011", sequence: 1,
@@ -31,4 +31,13 @@ test("audit metadata allows bounded scalar operational facts", () => {
   assert.deepEqual(normalizeAuditMetadata({ fromStatus: "operational", toStatus: "maintenance", urgent: true, count: 3 }), {
     fromStatus: "operational", toStatus: "maintenance", urgent: true, count: 3
   });
+});
+
+test("audit chain verifier accepts a valid linked sequence and detects tampering", () => {
+  const first = { ...base, hash: calculateAuditHash(base) };
+  const secondPayload = { ...base, sequence: 2, action: "asset.status_changed", previousHash: first.hash };
+  const second = { ...secondPayload, hash: calculateAuditHash(secondPayload) };
+  assert.equal(verifyAuditEntries([first, second]).valid, true);
+  assert.equal(verifyAuditEntries([first, { ...second, action: "asset.deleted" }]).valid, false);
+  assert.equal(verifyAuditEntries([second]).valid, false);
 });
