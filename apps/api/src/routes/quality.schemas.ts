@@ -34,7 +34,10 @@ export const createInspectionSchema = z.object({
   planId: objectId, inspectionNumber: code(), productionOrderId: objectId.optional(),
   assetId: objectId.optional(), lotCode: code(60).optional(),
   sampleSize: z.number().int().min(1).max(1000000), results: z.array(resultSchema).min(1).max(40)
-}).strict();
+}).strict().superRefine((value, ctx) => {
+  const codes = value.results.map(result => result.checkCode);
+  if (new Set(codes).size !== codes.length) ctx.addIssue({ code: "custom", path: ["results"], message: "Each plan check may appear only once." });
+});
 export const inspectionListSchema = z.object({
   plantId: objectId.optional(), status: z.enum(["draft", "completed", "voided"]).optional(),
   productionOrderId: objectId.optional(), q: z.string().trim().max(120).optional(),
