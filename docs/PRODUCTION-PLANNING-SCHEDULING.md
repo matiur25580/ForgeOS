@@ -21,7 +21,7 @@ All endpoints are under `/api/v1/production-schedules` and require authenticatio
 - `PATCH /:scheduleId`: reschedule a planned allocation with `scheduledStartAt`, `durationMinutes`, and a required `reason`.
 - `PATCH /:scheduleId/status`: publish or cancel a planned schedule.
 
-Resource conflicts return HTTP 409 with `RESOURCE_SCHEDULE_CONFLICT`. An operation can have only one schedule record; cancel and recreate only when a new allocation is required.
+Resource conflicts return HTTP 409 with `RESOURCE_SCHEDULE_CONFLICT`. An operation has one schedule record. A planned schedule can be revised; a published schedule is immutable except for cancellation, and a cancelled schedule is terminal.
 
 ## Planning assumptions and limitations
 
