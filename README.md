@@ -61,7 +61,8 @@ Manufacturing teams often manage production schedules, machine downtime, mainten
 | 7. Operations intelligence | Production throughput, downtime, quality yield and inspection dashboards — merged; full OEE awaits planned-time and ideal-cycle standards |
 | 8. Enterprise hardening | Request correlation, API security regression tests, CodeQL and Dependabot — merged |
 | 9. Production readiness | Graceful shutdown, structured request logs, draining-aware health checks, container hardening, backup/restore helpers and operational runbook — merged; production infrastructure and recovery drills remain operator gates |
-| 10. Audit integrity & performance | Tenant-scoped hash-chained audit ledger, transaction-coupled critical workflow events, integrity verification API, query-oriented compound indexes and performance runbook — merged |\n| 11. Enterprise integration & external audit anchoring | Transactional tenant-scoped audit outbox, leased/retryable delivery worker contract, HMAC-signed checkpoint export and verification API — implementation in review; external provider activation remains an operator task |
+| 10. Audit integrity & performance | Tenant-scoped hash-chained audit ledger, transaction-coupled critical workflow events, integrity verification API, query-oriented compound indexes and performance runbook — merged |
+| 11. Enterprise integration & external audit anchoring | Transactional tenant-scoped audit outbox, leased/retryable delivery worker contract, HMAC-signed checkpoint export and verification API — implementation in review; external provider activation remains an operator task |
 
 ## Local development
 
