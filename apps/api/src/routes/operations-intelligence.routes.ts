@@ -1,4 +1,5 @@
 import { Router } from "express";
+import { Types } from "mongoose";
 import { authenticate } from "../middleware/auth.middleware.js";
 import { Asset } from "../models/asset.model.js";
 import { MaintenanceWorkOrder } from "../models/maintenance-work-order.model.js";
@@ -30,7 +31,7 @@ operationsIntelligenceRouter.get("/dashboard", async (req, res, next) => {
     const [dailyRows, orderCounts, downtimeOrders, inspections, ncCounts, assetCount, plantCount] = await Promise.all([
       ProductionEvent.aggregate([
         { $match: eventScope },
-        { $lookup: { from: "productionorders", let: { orderId: "$productionOrderId" }, pipeline: [{ $match: { $expr: { $eq: ["$_id", "$$orderId"] }, organizationId, ...(query.plantId ? { plantId: query.plantId } : {}) } }, { $project: { _id: 1 } }], as: "order" } },
+        { $lookup: { from: "productionorders", let: { orderId: "$productionOrderId" }, pipeline: [{ $match: { $expr: { $eq: ["$_id", "$$orderId"] }, organizationId, ...(query.plantId ? { plantId: new Types.ObjectId(query.plantId) } : {}) } }, { $project: { _id: 1 } }], as: "order" } },
         { $match: { "order.0": { $exists: true } } },
         { $group: { _id: { $dateToString: { format: "%Y-%m-%d", date: "$createdAt", timezone: "UTC" } }, good: { $sum: { $ifNull: ["$quantity.good", 0] } }, scrap: { $sum: { $ifNull: ["$quantity.scrap", 0] } } } },
         { $sort: { _id: 1 } }
@@ -46,8 +47,8 @@ operationsIntelligenceRouter.get("/dashboard", async (req, res, next) => {
     const goodUnits = dailyOutput.reduce((sum, row) => sum + row.good, 0);
     const scrapUnits = dailyOutput.reduce((sum, row) => sum + row.scrap, 0);
     const downtimeMinutes = downtimeOrders.reduce((sum, workOrder) => sum + workOrder.downtimeIntervals.reduce((inner, interval) => {
-      const from = new Date(interval.startedAt);
-      const to = interval.endedAt ? new Date(interval.endedAt) : new Date();
+      const from = interval.startedAt;
+      const to = interval.endedAt ?? new Date();
       return inner + overlapMinutes(from, to, start, end);
     }, 0), 0);
     const completedInspections = inspections.length;
