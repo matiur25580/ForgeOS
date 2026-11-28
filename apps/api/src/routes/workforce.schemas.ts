@@ -11,7 +11,7 @@ export const workforceListSchema = z.object({
 }).strict();
 
 export const replaceWorkforceProfileSchema = z.object({
-  plantIds: z.array(objectId).max(50),
+  plantIds: z.array(objectId).min(1).max(50),
   skills: z.array(skill).max(40),
   weeklyCapacityMinutes: z.number().int().min(60).max(10080),
   status: z.enum(["active", "inactive"])
