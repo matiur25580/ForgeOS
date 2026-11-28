@@ -217,3 +217,14 @@ inventoryRouter.get("/movements", async (req, res, next) => {
     res.json({ success: true, data: { movements, pagination: { page: query.page, limit: query.limit, total, pages: Math.ceil(total / query.limit) } } });
   } catch (error) { next(error); }
 });
+
+inventoryRouter.get("/summary", async (req, res, next) => {
+  try {
+    const rows = await InventoryLot.aggregate([
+      { $match: { organizationId: new Types.ObjectId(req.auth!.organizationId) } },
+      { $group: { _id: "$materialId", onHand: { $sum: "$onHandQuantity" }, lotCount: { $sum: 1 } } },
+      { $project: { _id: 0, materialId: "$_id", onHand: 1, lotCount: 1 } }
+    ]);
+    res.json({ success: true, data: { inventory: rows } });
+  } catch (error) { next(error); }
+});
