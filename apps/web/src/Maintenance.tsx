@@ -49,7 +49,7 @@ export function Maintenance({ token, profile }: { token: string; profile: { role
  async function create(event: FormEvent<HTMLFormElement>) {
   event.preventDefault();
   await mutate("/maintenance-work-orders", "POST", { plantId: form.plantId, assetId: form.assetId, workOrderNumber: form.workOrderNumber, title: form.title, description: form.description, type: form.type, priority: form.priority, ...(form.assignedTechnicianId ? { assignedTechnicianId: form.assignedTechnicianId } : {}), ...(form.dueAt ? { dueAt: new Date(form.dueAt).toISOString() } : {}), ...(form.plannedDowntimeStartAt && form.plannedDowntimeEndAt ? { plannedDowntimeStartAt: new Date(form.plannedDowntimeStartAt).toISOString(), plannedDowntimeEndAt: new Date(form.plannedDowntimeEndAt).toISOString() } : {}) }, "Maintenance work order created.");
-  setForm(v => ({ ...v, workOrderNumber: "", title: "", description: "" }));
+  setForm(v => ({ ...v, workOrderNumber: "", title: "", description: "", plannedDowntimeStartAt: "", plannedDowntimeEndAt: "" }));
  }
  const assignedName = (value?: Technician | string) => typeof value === "object" && value ? value.firstName + " " + value.lastName : "Assigned technician";
  return <section className="maintenance-wrap">
