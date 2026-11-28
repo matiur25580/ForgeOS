@@ -81,7 +81,7 @@ Copy `.env.example` to `.env`, then run `docker compose up --build` to start Mon
 - Authenticated React workspace, current organization context and owner/admin team access panel.
 - MongoDB replica-set transactions for registration and refresh rotation.
 
-See [Audit integrity and performance](docs/AUDIT-INTEGRITY-PERFORMANCE.md), [Production readiness](docs/PRODUCTION-READINESS.md), [Enterprise hardening](docs/ENTERPRISE-HARDENING.md), [Security policy](SECURITY.md), [Identity and tenancy documentation](docs/IDENTITY-AND-TENANCY.md), [Plant and asset registry](docs/PLANT-AND-ASSET-REGISTRY.md), [Production execution](docs/PRODUCTION-EXECUTION.md), [Maintenance operations](docs/MAINTENANCE-OPERATIONS.md), [Quality management](docs/QUALITY-MANAGEMENT.md), and [Operations intelligence](docs/OPERATIONS-INTELLIGENCE.md), and [Material inventory and lot traceability](docs/MATERIAL-INVENTORY-TRACEABILITY.md).
+See [Audit integrity and performance](docs/AUDIT-INTEGRITY-PERFORMANCE.md), [Production readiness](docs/PRODUCTION-READINESS.md), [Enterprise hardening](docs/ENTERPRISE-HARDENING.md), [Security policy](SECURITY.md), [Identity and tenancy documentation](docs/IDENTITY-AND-TENANCY.md), [Plant and asset registry](docs/PLANT-AND-ASSET-REGISTRY.md), [Production execution](docs/PRODUCTION-EXECUTION.md), [Maintenance operations](docs/MAINTENANCE-OPERATIONS.md), [Quality management](docs/QUALITY-MANAGEMENT.md), [Operations intelligence](docs/OPERATIONS-INTELLIGENCE.md), and [Material inventory and lot traceability](docs/MATERIAL-INVENTORY-TRACEABILITY.md).
 
 ## Security disclosure
 
