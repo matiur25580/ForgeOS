@@ -4,7 +4,7 @@
 
 ForgeOS is a multi-tenant manufacturing operations platform designed to help industrial teams coordinate production execution, machine availability, maintenance, quality inspections, and operational performance from a single system.
 
-> Project status: Milestones 1–11 implementation delivered through reviewable pull requests. Production lifecycle controls, tenant audit integrity, signed checkpoint exports and transactional audit event delivery primitives are implemented; external anchor/provider activation remains an operator integration task.
+> Project status: Milestones 1–10 merged; Milestone 11 is in review. Production lifecycle controls, tenant audit integrity, signed checkpoint exports and transactional audit event delivery primitives are implemented on the feature branch; external anchor/provider activation remains an operator integration task.
 
 ## Product vision
 
