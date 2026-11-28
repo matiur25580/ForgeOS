@@ -23,6 +23,13 @@ async function activeTechnician(userId: string, organizationId: string) {
   return Membership.findOne({ userId, organizationId, status: "active", role: { $in: ["maintenance_technician", "maintenance_manager"] } }).select("_id").lean();
 }
 
+maintenanceRouter.get("/technicians", requireRoles(...managers), async (_req, res, next) => {
+  try {
+    const members = await Membership.find({ organizationId: _req.auth!.organizationId, status: "active", role: { $in: ["maintenance_technician", "maintenance_manager"] } }).populate("userId", "firstName lastName email status").lean();
+    res.json({ success: true, data: { technicians: members.filter(member => member.userId && typeof member.userId === "object" && "status" in member.userId && member.userId.status === "active").map(member => ({ id: (member.userId as { _id: unknown })._id, firstName: (member.userId as { firstName: string }).firstName, lastName: (member.userId as { lastName: string }).lastName, email: (member.userId as { email: string }).email, role: member.role })) } });
+  } catch (error) { next(error); }
+});
+
 maintenanceRouter.get("/", async (req, res, next) => {
   try {
     const query = maintenanceListSchema.parse(req.query);
