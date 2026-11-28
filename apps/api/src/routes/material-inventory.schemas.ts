@@ -73,6 +73,8 @@ export const inventoryLotListSchema = z.object({
   order: z.enum(["asc", "desc"]).default("desc")
 }).strict();
 
+export const inventoryLotParamsSchema = z.object({ lotId: objectId }).strict();
+
 export const inventoryLotStatusSchema = z.object({ status: z.enum(["active", "blocked"]) }).strict();
 
 export const inventoryMovementListSchema = z.object({
