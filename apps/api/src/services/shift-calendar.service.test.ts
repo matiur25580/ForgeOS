@@ -9,7 +9,7 @@ test("shift window accepts a schedule fully inside the plant-local window", () =
 });
 
 test("shift window rejects a schedule that extends beyond local shift end", () => {
-  assert.equal(fitsShiftWindow(new Date("2026-11-30T10:00:00.000Z"), new Date("2026-11-30T11:00:00.000Z"), calendar), false);
+  assert.equal(fitsShiftWindow(new Date("2026-11-30T11:00:00.000Z"), new Date("2026-11-30T12:00:00.000Z"), calendar), false);
 });
 
 test("shift window rejects a schedule crossing a local weekday boundary", () => {
