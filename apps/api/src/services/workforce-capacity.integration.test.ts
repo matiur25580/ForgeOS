@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { after, test } from "node:test";
-import mongoose, { Types } from "mongoose";
+import mongoose, { Types, type ClientSession } from "mongoose";
 import { MaintenanceWorkOrder } from "../models/maintenance-work-order.model.js";
 import { WorkforceProfile } from "../models/workforce-profile.model.js";
 import { validateTechnicianCapacity } from "./workforce-capacity.service.js";
@@ -9,7 +9,7 @@ const integrationUri = process.env.FORGEOS_MONGODB_INTEGRATION_URI;
 let connected = false;
 after(async () => { if (connected) await mongoose.disconnect(); });
 
-async function scenario(run: (input: { organizationId: Types.ObjectId; userId: Types.ObjectId; plantId: Types.ObjectId; startAt: Date; endAt: Date; session: mongoose.ClientSession }) => Promise<void>) {
+async function scenario(run: (input: { organizationId: Types.ObjectId; userId: Types.ObjectId; plantId: Types.ObjectId; startAt: Date; endAt: Date; session: ClientSession }) => Promise<void>) {
   if (!connected) {
     await mongoose.connect(integrationUri!, { dbName: "forgeos-workforce-test" });
     connected = true;
