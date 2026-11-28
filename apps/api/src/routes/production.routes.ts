@@ -81,12 +81,13 @@ productionRouter.patch("/:orderId/status", requireRoles(...writers), async (req,
 
 productionRouter.patch("/:orderId/operations/:operationId/start", requireRoles(...writers), async (req, res, next) => {
   try {
+    const operationId = typeof operationId === "string" ? operationId : "";
     const order = await ProductionOrder.findOne({ _id: req.params.orderId, organizationId: req.auth!.organizationId });
     if (!order) { res.status(404).json({ success: false, error: { code: "PRODUCTION_ORDER_NOT_FOUND", message: "The production order was not found in this organization." } }); return; }
     if (!["released", "in_progress"].includes(order.status)) { res.status(409).json({ success: false, error: { code: "ORDER_NOT_RELEASED", message: "Release the order before starting an operation." } }); return; }
-    const step = order.routing.id(req.params.operationId);
+    const step = order.routing.id(operationId);
     if (!step) { res.status(404).json({ success: false, error: { code: "OPERATION_NOT_FOUND", message: "The operation does not exist on this order." } }); return; }
-    const index = order.routing.findIndex(item => String(item._id) === req.params.operationId);
+    const index = order.routing.findIndex(item => String(item._id) === operationId);
     if (step.status !== "ready" || order.routing.slice(0, index).some(item => item.status !== "completed") || order.routing.some(item => item.status === "in_progress")) { res.status(409).json({ success: false, error: { code: "OPERATION_NOT_READY", message: "Only the next ready operation can be started." } }); return; }
     step.status = "in_progress"; step.startedAt = new Date(); order.status = "in_progress"; order.startedAt ??= new Date(); order.updatedBy = new Types.ObjectId(req.auth!.userId);
     await order.save();
@@ -97,14 +98,15 @@ productionRouter.patch("/:orderId/operations/:operationId/start", requireRoles(.
 
 productionRouter.patch("/:orderId/operations/:operationId/complete", requireRoles(...writers), async (req, res, next) => {
   try {
+    const operationId = typeof operationId === "string" ? operationId : "";
     const output = operationOutputSchema.parse(req.body);
     const order = await ProductionOrder.findOne({ _id: req.params.orderId, organizationId: req.auth!.organizationId });
     if (!order) { res.status(404).json({ success: false, error: { code: "PRODUCTION_ORDER_NOT_FOUND", message: "The production order was not found in this organization." } }); return; }
-    const step = order.routing.id(req.params.operationId);
+    const step = order.routing.id(operationId);
     if (!step) { res.status(404).json({ success: false, error: { code: "OPERATION_NOT_FOUND", message: "The operation does not exist on this order." } }); return; }
     if (step.status !== "in_progress") { res.status(409).json({ success: false, error: { code: "OPERATION_NOT_ACTIVE", message: "Only an in-progress operation can be completed." } }); return; }
     if (output.goodQuantity + output.scrapQuantity > order.plannedQuantity) { res.status(400).json({ success: false, error: { code: "OUTPUT_EXCEEDS_PLAN", message: "Reported output cannot exceed the order's planned quantity." } }); return; }
-    const index = order.routing.findIndex(item => String(item._id) === req.params.operationId);
+    const index = order.routing.findIndex(item => String(item._id) === operationId);
     const finalOperation = index === order.routing.length - 1;
     step.actualGoodQuantity = output.goodQuantity; step.scrapQuantity = output.scrapQuantity; step.status = "completed"; step.completedAt = new Date(); step.completedBy = new Types.ObjectId(req.auth!.userId);
     if (finalOperation) {
