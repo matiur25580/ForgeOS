@@ -16,7 +16,7 @@ export const errorHandler: ErrorRequestHandler = (error: unknown, req, res, next
     return;
   }
   if (typeof error === "object" && error !== null && "name" in error && error.name === "ValidationError") {
-    res.status(400).json({ success: false, error: { code: "MODEL_VALIDATION_ERROR", message: "The supplied data failed validation." } });
+    res.status(400).json({ success: false, requestId: req.requestId, error: { code: "MODEL_VALIDATION_ERROR", message: "The supplied data failed validation." } });
     return;
   }
   const candidate = error as { status?: number; statusCode?: number; code?: string; message?: string };
