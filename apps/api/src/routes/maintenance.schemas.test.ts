@@ -42,3 +42,19 @@ test("planned downtime requires a valid start/end pair", () => {
   assert.throws(() => createMaintenanceWorkOrderSchema.parse({ ...valid, plannedDowntimeStartAt: start }));
   assert.throws(() => createMaintenanceWorkOrderSchema.parse({ ...valid, plannedDowntimeStartAt: end, plannedDowntimeEndAt: start }));
 });
+
+test("technician assignment requires a scheduled work window and estimated effort", () => {
+  const assigned = "507f1f77bcf86cd799439099";
+  assert.throws(() => createMaintenanceWorkOrderSchema.parse({ ...valid, assignedTechnicianId: assigned }));
+  const start = "2026-12-03T08:00:00.000Z";
+  const end = "2026-12-03T10:00:00.000Z";
+  const parsed = createMaintenanceWorkOrderSchema.parse({
+    ...valid, assignedTechnicianId: assigned, scheduledWorkStartAt: start,
+    scheduledWorkEndAt: end, estimatedEffortMinutes: 90, requiredSkills: ["Mechanical Repair"]
+  });
+  assert.equal(parsed.requiredSkills[0], "mechanical_repair");
+  assert.equal(parsed.estimatedEffortMinutes, 90);
+  assert.throws(() => createMaintenanceWorkOrderSchema.parse({
+    ...valid, scheduledWorkStartAt: start, scheduledWorkEndAt: end
+  }));
+});
