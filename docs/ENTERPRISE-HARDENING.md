@@ -9,6 +9,7 @@
 - Existing Helmet security headers, explicit credentialed CORS origin, JSON body limit, global API rate limit and stricter authentication rate limit remain enabled.
 
 ### Automated security maintenance
+- CI dependency installation currently reports 4 npm audit findings in the resolved dependency tree (1 moderate, 1 high, 2 critical). These alerts have not yet been triaged or remediated; obtain a fresh `npm audit --json`, identify direct/transitive dependency paths, and apply compatible updates before production release.
 - CodeQL analyzes JavaScript/TypeScript on main pushes, pull requests and a weekly schedule.
 - Dependabot checks npm workspaces and GitHub Actions dependencies weekly and groups routine update pull requests.
 - `SECURITY.md` documents private vulnerability reporting and industrial-safety boundaries.
