@@ -45,7 +45,7 @@ shiftCalendarRouter.put("/", requireRoles(...writers), async (req, res, next) =>
       const current = await ShiftCalendar.findOne({ organizationId, plantId }).session(session);
       if (current) {
         current.timezone = input.timezone;
-        current.windows = input.windows;
+        current.set("windows", input.windows);
         current.revision += 1;
         current.updatedBy = new Types.ObjectId(req.auth!.userId);
         await current.save({ session });
