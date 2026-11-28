@@ -109,11 +109,11 @@ workforceRouter.get("/:userId/capacity", requireRoles(...managers), async (req, 
     let availableCapacity = 0;
     let capacityCursor = new Date(from);
     while (capacityCursor < to) {
-      const weekStart = new Date(capacityCursor);
+      const weekStart = new Date(capacityCursor.getTime());
       const day = (weekStart.getUTCDay() + 6) % 7;
       weekStart.setUTCHours(0, 0, 0, 0);
       weekStart.setUTCDate(weekStart.getUTCDate() - day);
-      const weekEnd = new Date(weekStart);
+      const weekEnd = new Date(weekStart.getTime());
       weekEnd.setUTCDate(weekEnd.getUTCDate() + 7);
       const segmentEnd = new Date(Math.min(to.getTime(), weekEnd.getTime()));
       availableCapacity += profile.weeklyCapacityMinutes * (segmentEnd.getTime() - capacityCursor.getTime()) / weekMilliseconds;
