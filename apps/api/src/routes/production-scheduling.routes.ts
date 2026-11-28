@@ -7,6 +7,7 @@ import { ProductionOrder } from "../models/production-order.model.js";
 import { ProductionSchedule } from "../models/production-schedule.model.js";
 import { MaintenanceWorkOrder } from "../models/maintenance-work-order.model.js";
 import { ShiftCalendar } from "../models/shift-calendar.model.js";
+import { fitsShiftWindow } from "../services/shift-calendar.service.js";
 import { appendAuditEntry, withMongoTransaction } from "../services/audit-ledger.service.js";
 import { createProductionScheduleSchema, productionScheduleListSchema, productionScheduleStatusSchema, updateProductionScheduleSchema } from "./production-scheduling.schemas.js";
 
@@ -15,20 +16,6 @@ productionSchedulingRouter.use(authenticate);
 const writers = ["owner", "admin", "plant_manager", "production_supervisor"];
 
 function endAt(start: Date, minutes: number): Date { return new Date(start.getTime() + minutes * 60_000); }
-
-function fitsShiftWindow(start: Date, end: Date, calendar: { timezone: string; windows: Array<{ weekday: number; startMinute: number; endMinute: number }> }): boolean {
-  const formatter = new Intl.DateTimeFormat("en-US", { timeZone: calendar.timezone, weekday: "short", hour: "2-digit", minute: "2-digit", hourCycle: "h23" });
-  const localParts = (value: Date) => {
-    const parts = Object.fromEntries(formatter.formatToParts(value).map(part => [part.type, part.value]));
-    const weekdays: Record<string, number> = { Sun: 0, Mon: 1, Tue: 2, Wed: 3, Thu: 4, Fri: 5, Sat: 6 };
-    return { weekday: weekdays[parts.weekday ?? ""], minute: Number(parts.hour) * 60 + Number(parts.minute) };
-  };
-  const first = localParts(start);
-  const last = localParts(new Date(end.getTime() - 1));
-  if (first.weekday === undefined || first.weekday !== last.weekday) return false;
-  return calendar.windows.some(window => window.weekday === first.weekday && first.minute >= window.startMinute && last.minute < window.endMinute);
-}
-
 
 async function findResourceConflict(input: {
   organizationId: Types.ObjectId; plantId: Types.ObjectId; resourceType: "asset" | "work_cell";
