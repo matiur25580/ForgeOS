@@ -6,6 +6,7 @@ import { Asset } from "../models/asset.model.js";
 import { AssetEvent } from "../models/asset-event.model.js";
 import { MaintenanceEvent } from "../models/maintenance-event.model.js";
 import { MaintenanceWorkOrder } from "../models/maintenance-work-order.model.js";
+import { ProductionSchedule } from "../models/production-schedule.model.js";
 import { Membership } from "../models/membership.model.js";
 import { Plant } from "../models/plant.model.js";
 import { User } from "../models/user.model.js";
@@ -64,12 +65,59 @@ maintenanceRouter.post("/", requireRoles(...managers), async (req, res, next) =>
     if (!plant || !asset) { res.status(404).json({ success: false, error: { code: "PLANT_OR_ASSET_NOT_FOUND", message: "The plant and asset must both belong to this organization." } }); return; }
     if (["decommissioned", "commissioning"].includes(asset.status)) { res.status(409).json({ success: false, error: { code: "ASSET_NOT_MAINTAINABLE", message: "The asset is not in a maintainable lifecycle state." } }); return; }
     if (input.assignedTechnicianId && !await activeTechnician(input.assignedTechnicianId, req.auth!.organizationId)) { res.status(400).json({ success: false, error: { code: "TECHNICIAN_NOT_ELIGIBLE", message: "Assigned user must be an active maintenance technician or manager in this organization." } }); return; }
-    const workOrder = await MaintenanceWorkOrder.create({
-      ...input, organizationId: req.auth!.organizationId, requestedBy: req.auth!.userId,
-      ...(input.assignedTechnicianId ? { status: "assigned", assignedAt: new Date() } : {})
+    if (input.plannedDowntimeStartAt && input.plannedDowntimeEndAt) {
+      const organizationId = new Types.ObjectId(req.auth!.organizationId);
+      const plantId = new Types.ObjectId(input.plantId);
+      const assetId = new Types.ObjectId(input.assetId);
+      const [maintenanceConflict, productionConflict] = await Promise.all([
+        MaintenanceWorkOrder.findOne({
+          organizationId, assetId,
+          status: { $in: ["requested", "assigned", "in_progress", "on_hold"] },
+          $or: [
+            { plannedDowntimeStartAt: { $lt: input.plannedDowntimeEndAt }, plannedDowntimeEndAt: { $gt: input.plannedDowntimeStartAt } },
+            { downtimeIntervals: { $elemMatch: { startedAt: { $lt: input.plannedDowntimeEndAt }, endedAt: { $exists: false } } } }
+          ]
+        }).select("workOrderNumber").lean(),
+        ProductionSchedule.findOne({
+          organizationId, plantId, assetId,
+          status: { $in: ["planned", "published"] },
+          scheduledStartAt: { $lt: input.plannedDowntimeEndAt }, scheduledEndAt: { $gt: input.plannedDowntimeStartAt }
+        }).select("productionOrderId").populate("productionOrderId", "orderNumber").lean()
+      ]);
+      if (maintenanceConflict) { res.status(409).json({ success: false, error: { code: "MAINTENANCE_WINDOW_CONFLICT", message: "Another active maintenance work order already reserves this asset during the requested downtime window.", conflictingWorkOrder: maintenanceConflict.workOrderNumber } }); return; }
+      if (productionConflict) { res.status(409).json({ success: false, error: { code: "PRODUCTION_SCHEDULE_CONFLICT", message: "An active production schedule already reserves this asset during the requested downtime window.", conflictingOrder: (productionConflict.productionOrderId as unknown as { orderNumber?: string })?.orderNumber } }); return; }
+    }
+    const workOrder = await withMongoTransaction(async session => {
+      const [created] = await MaintenanceWorkOrder.create([{
+        ...input, organizationId: req.auth!.organizationId, requestedBy: req.auth!.userId,
+        ...(input.assignedTechnicianId ? { status: "assigned", assignedAt: new Date() } : {})
+      }], { session });
+      if (!created) throw new Error("Maintenance work order creation returned no document.");
+      await MaintenanceEvent.create([{
+        organizationId: req.auth!.organizationId, workOrderId: created._id, assetId: created.assetId,
+        actorUserId: req.auth!.userId, type: "work_order.created", toStatus: created.status,
+        details: {
+          workOrderNumber: created.workOrderNumber, type: created.type, priority: created.priority,
+          ...(created.plannedDowntimeStartAt ? { plannedDowntimeStartAt: created.plannedDowntimeStartAt.toISOString() } : {}),
+          ...(created.plannedDowntimeEndAt ? { plannedDowntimeEndAt: created.plannedDowntimeEndAt.toISOString() } : {})
+        }
+      }], { session });
+      if (input.assignedTechnicianId) await MaintenanceEvent.create([{
+        organizationId: req.auth!.organizationId, workOrderId: created._id, assetId: created.assetId,
+        actorUserId: req.auth!.userId, type: "work_order.assigned", details: { assignedTechnicianId: input.assignedTechnicianId }
+      }], { session });
+      await appendAuditEntry({
+        organizationId: req.auth!.organizationId, actorUserId: req.auth!.userId,
+        action: "maintenance_work_order.created", resourceType: "maintenance_work_order",
+        resourceId: String(created._id), requestId: req.requestId,
+        metadata: {
+          assetId: String(created.assetId), type: created.type, priority: created.priority,
+          ...(created.plannedDowntimeStartAt ? { plannedDowntimeStartAt: created.plannedDowntimeStartAt.toISOString() } : {}),
+          ...(created.plannedDowntimeEndAt ? { plannedDowntimeEndAt: created.plannedDowntimeEndAt.toISOString() } : {})
+        }
+      }, session);
+      return created;
     });
-    await MaintenanceEvent.create({ organizationId: req.auth!.organizationId, workOrderId: workOrder._id, assetId: workOrder.assetId, actorUserId: req.auth!.userId, type: "work_order.created", toStatus: workOrder.status, details: { workOrderNumber: workOrder.workOrderNumber, type: workOrder.type, priority: workOrder.priority } });
-    if (input.assignedTechnicianId) await MaintenanceEvent.create({ organizationId: req.auth!.organizationId, workOrderId: workOrder._id, assetId: workOrder.assetId, actorUserId: req.auth!.userId, type: "work_order.assigned", details: { assignedTechnicianId: input.assignedTechnicianId } });
     res.status(201).json({ success: true, data: { workOrder } });
   } catch (error) { next(error); }
 });
