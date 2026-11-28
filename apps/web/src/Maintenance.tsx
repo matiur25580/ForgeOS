@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState, type FormEvent } from "react";
-import { Activity, AlertTriangle, CalendarClock, ClipboardCheck, RefreshCw, Wrench } from "lucide-react";
+import { AlertTriangle, CalendarClock, ClipboardCheck, RefreshCw, Wrench } from "lucide-react";
 
 type Plant = { _id: string; code: string; name: string };
 type Asset = { _id: string; plantId: string | Plant; assetCode: string; name: string; status: string; criticality: string };
@@ -16,7 +16,7 @@ async function request<T>(path: string, token: string, options: RequestInit = {}
 const managers = ["owner", "admin", "plant_manager", "maintenance_manager"];
 const workers = [...managers, "maintenance_technician"];
 const human = (value: string) => value.replaceAll("_", " ");
-const idOf = (value: string | { _id: string } | undefined) => typeof value === "string" ? value : value?._id ?? "";
+const idOf = (value: string | { _id: string } | { id: string } | undefined) => typeof value === "string" ? value : value && "_id" in value ? value._id : value?.id ?? "";
 export function Maintenance({ token, profile }: { token: string; profile: { role: string } }) {
  const [plants, setPlants] = useState<Plant[]>([]), [assets, setAssets] = useState<Asset[]>([]), [technicians, setTechnicians] = useState<Technician[]>([]), [orders, setOrders] = useState<WorkOrder[]>([]);
  const [busy, setBusy] = useState(false), [error, setError] = useState(""), [notice, setNotice] = useState(""), [search, setSearch] = useState("");
