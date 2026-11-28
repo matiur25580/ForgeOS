@@ -91,7 +91,7 @@ productionSchedulingRouter.post("/", requireRoles(...writers), async (req, res, 
 
 productionSchedulingRouter.patch("/:scheduleId", requireRoles(...writers), async (req, res, next) => {
   try {
-    const scheduleId = new Types.ObjectId(typeof req.params.scheduleId === "string" ? req.params.scheduleId : "");
+    const rawScheduleId = typeof req.params.scheduleId === "string" ? req.params.scheduleId : "";\n    if (!Types.ObjectId.isValid(rawScheduleId)) { res.status(400).json({ success: false, error: { code: "INVALID_SCHEDULE_ID", message: "A valid schedule identifier is required." } }); return; }\n    const scheduleId = new Types.ObjectId(rawScheduleId);
     const input = updateProductionScheduleSchema.parse(req.body);
     const organizationId = new Types.ObjectId(req.auth!.organizationId);
     const schedule = await ProductionSchedule.findOne({ _id: scheduleId, organizationId });
