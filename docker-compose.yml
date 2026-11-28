@@ -4,7 +4,7 @@ services:
     command: ["mongod", "--replSet", "rs0", "--bind_ip_all"]
     restart: unless-stopped
     ports:
-      - "27017:27017"
+      - "127.0.0.1:27017:27017"
     volumes:
       - forgeos-mongo:/data/db
     healthcheck:
@@ -15,19 +15,32 @@ services:
       interval: 10s
       timeout: 5s
       retries: 10
+      start_period: 10s
 
   api:
     build:
       context: .
       dockerfile: Dockerfile
     restart: unless-stopped
+    init: true
     env_file:
       - .env
     environment:
       MONGODB_URI: mongodb://mongodb:27017/forgeos?replicaSet=rs0
       API_PORT: 4000
     ports:
-      - "4000:4000"
+      - "127.0.0.1:4000:4000"
+    healthcheck:
+      test:
+        - CMD
+        - node
+        - -e
+        - "fetch('http://127.0.0.1:4000/api/v1/health/ready').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 20s
+    stop_grace_period: 20s
     depends_on:
       mongodb:
         condition: service_healthy
