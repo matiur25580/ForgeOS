@@ -27,7 +27,8 @@ Manufacturing teams often manage production schedules, machine downtime, mainten
 4. **Maintenance operations** — preventive/corrective work orders, assignment, downtime windows, and maintenance history.
 5. **Quality management** — versioned inspection plans, inspection outcomes, non-conformance records, disposition, and corrective actions.
 6. **Operational intelligence** — OEE inputs and explainable metrics for availability, performance, quality, downtime, and throughput.
-7. **Operations intelligence** — tenant-scoped production throughput, recorded downtime, quality yield and inspection trends with transparent metric definitions.\n8. **Audit and traceability** — append-oriented business events, actor attribution, and operational history.
+7. **Operations intelligence** — tenant-scoped production throughput, recorded downtime, quality yield and inspection trends with transparent metric definitions.
+8. **Audit and traceability** — append-oriented business events, actor attribution, and operational history.
 
 ## Engineering principles
 
@@ -58,7 +59,8 @@ Manufacturing teams often manage production schedules, machine downtime, mainten
 | 5. Maintenance operations | Preventive/corrective work orders, technician assignment, explicit downtime intervals and asset maintenance history — merged |
 | 6. Quality management | Versioned inspection plans, quality inspections, non-conformance, disposition, corrective actions — merged |
 | 7. Operations intelligence | Production throughput, downtime, quality yield and inspection dashboards — merged; full OEE awaits planned-time and ideal-cycle standards |
-| 8. Enterprise hardening | Request correlation, API security regression tests, CodeQL and Dependabot — security foundation merged; transactional audit, tenant integration tests and deployment/operations hardening remain production gates |
+| 8. Enterprise hardening | Request correlation, API security regression tests, CodeQL and Dependabot — merged |
+| 9. Production readiness | Graceful shutdown, structured request logs, draining-aware health checks, container hardening, backup/restore helpers and operational runbook — implementation in review; production infrastructure and recovery drills remain operator gates |
 
 ## Local development
 
@@ -74,7 +76,7 @@ Copy `.env.example` to `.env`, then run `docker compose up --build` to start Mon
 - Authenticated React workspace, current organization context and owner/admin team access panel.
 - MongoDB replica-set transactions for registration and refresh rotation.
 
-See [Enterprise hardening](docs/ENTERPRISE-HARDENING.md), [Security policy](SECURITY.md), [Identity and tenancy documentation](docs/IDENTITY-AND-TENANCY.md), [Plant and asset registry](docs/PLANT-AND-ASSET-REGISTRY.md), [Production execution](docs/PRODUCTION-EXECUTION.md), [Maintenance operations](docs/MAINTENANCE-OPERATIONS.md), [Quality management](docs/QUALITY-MANAGEMENT.md), and [Operations intelligence](docs/OPERATIONS-INTELLIGENCE.md).
+See [Production readiness](docs/PRODUCTION-READINESS.md), [Enterprise hardening](docs/ENTERPRISE-HARDENING.md), [Security policy](SECURITY.md), [Identity and tenancy documentation](docs/IDENTITY-AND-TENANCY.md), [Plant and asset registry](docs/PLANT-AND-ASSET-REGISTRY.md), [Production execution](docs/PRODUCTION-EXECUTION.md), [Maintenance operations](docs/MAINTENANCE-OPERATIONS.md), [Quality management](docs/QUALITY-MANAGEMENT.md), and [Operations intelligence](docs/OPERATIONS-INTELLIGENCE.md).
 
 ## Security disclosure
 
