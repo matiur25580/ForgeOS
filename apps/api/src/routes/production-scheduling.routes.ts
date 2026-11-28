@@ -98,7 +98,7 @@ productionSchedulingRouter.patch("/:scheduleId", requireRoles(...writers), async
     const organizationId = new Types.ObjectId(req.auth!.organizationId);
     const schedule = await ProductionSchedule.findOne({ _id: scheduleId, organizationId });
     if (!schedule) { res.status(404).json({ success: false, error: { code: "SCHEDULE_NOT_FOUND", message: "The schedule was not found in this organization." } }); return; }
-    if (schedule.status !== "planned") { res.status(409).json({ success: false, error: { code: "SCHEDULE_NOT_EDITABLE", message: "Only planned schedules can be rescheduled. Published schedules must be cancelled and recreated." } }); return; }
+    if (schedule.status !== "planned") { res.status(409).json({ success: false, error: { code: "SCHEDULE_NOT_EDITABLE", message: "Only planned schedules can be rescheduled. Published schedules may only be cancelled." } }); return; }
     const nextEnd = endAt(input.scheduledStartAt, input.durationMinutes);
     const conflict = await findResourceConflict({ organizationId, plantId: schedule.plantId, resourceType: schedule.resourceType, ...(schedule.assetId ? { assetId: schedule.assetId } : {}), ...(schedule.workCellCode ? { workCellCode: schedule.workCellCode } : {}), start: input.scheduledStartAt, end: nextEnd, excludeId: schedule._id });
     if (conflict) { res.status(409).json({ success: false, error: { code: "RESOURCE_SCHEDULE_CONFLICT", message: "The selected resource is already scheduled during this time window." } }); return; }
