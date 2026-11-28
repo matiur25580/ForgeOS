@@ -9,7 +9,7 @@ export interface AuditInput {
   action: string;
   resourceType: string;
   resourceId: string;
-  requestId?: string;
+  requestId?: string | undefined;
   metadata?: Record<string, string | number | boolean | null>;
   occurredAt?: Date;
 }
