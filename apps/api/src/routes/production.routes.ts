@@ -1,4 +1,5 @@
 import { Router } from "express";
+import { appendAuditEntry, withMongoTransaction } from "../services/audit-ledger.service.js";
 import { Types } from "mongoose";
 import { authenticate, requireRoles } from "../middleware/auth.middleware.js";
 import { Asset } from "../models/asset.model.js";
@@ -46,11 +47,16 @@ productionRouter.post("/", requireRoles(...writers), async (req, res, next) => {
         if (!member) { res.status(400).json({ success: false, error: { code: "OPERATOR_NOT_IN_TENANT", message: "Assigned operators must be active members of this organization." } }); return; }
       }
     }
-    const order = await ProductionOrder.create({
-      ...input, organizationId: req.auth!.organizationId, createdBy: req.auth!.userId, updatedBy: req.auth!.userId,
-      routing: input.routing.map((step, index) => ({ ...step, status: index === 0 ? "ready" : "pending" }))
+    const order = await withMongoTransaction(async session => {
+      const [created] = await ProductionOrder.create([{
+        ...input, organizationId: req.auth!.organizationId, createdBy: req.auth!.userId, updatedBy: req.auth!.userId,
+        routing: input.routing.map((step, index) => ({ ...step, status: index === 0 ? "ready" : "pending" }))
+      }], { session });
+      if (!created) throw new Error("Production order creation returned no document.");
+      await ProductionEvent.create([{ organizationId: req.auth!.organizationId, productionOrderId: created._id, actorUserId: req.auth!.userId, type: "order.created", toStatus: "draft", details: { orderNumber: created.orderNumber, plannedQuantity: created.plannedQuantity, skuCode: created.skuCode } }], { session });
+      await appendAuditEntry({ organizationId: req.auth!.organizationId, actorUserId: req.auth!.userId, action: "production_order.created", resourceType: "production_order", resourceId: String(created._id), requestId: req.requestId, metadata: { status: "draft", plannedQuantity: created.plannedQuantity } }, session);
+      return created;
     });
-    await ProductionEvent.create({ organizationId: req.auth!.organizationId, productionOrderId: order._id, actorUserId: req.auth!.userId, type: "order.created", toStatus: "draft", details: { orderNumber: order.orderNumber, plannedQuantity: order.plannedQuantity, skuCode: order.skuCode } });
     res.status(201).json({ success: true, data: { order } });
   } catch (error) { next(error); }
 });
@@ -73,8 +79,12 @@ productionRouter.patch("/:orderId/status", requireRoles(...writers), async (req,
     if (!statusTransitions[fromStatus]?.includes(status)) { res.status(409).json({ success: false, error: { code: "INVALID_ORDER_TRANSITION", message: `Cannot transition a production order from ${fromStatus} to ${status}.` } }); return; }
     if (status === "released") { order.releasedAt = new Date(); }
     if (status === "cancelled" && order.routing.some(step => step.status === "in_progress")) { res.status(409).json({ success: false, error: { code: "ACTIVE_OPERATION", message: "An order with an active operation cannot be cancelled." } }); return; }
-    order.status = status; order.updatedBy = new Types.ObjectId(req.auth!.userId); await order.save();
-    await ProductionEvent.create({ organizationId: req.auth!.organizationId, productionOrderId: order._id, actorUserId: req.auth!.userId, type: status === "released" ? "order.released" : "order.cancelled", fromStatus, toStatus: status });
+    await withMongoTransaction(async session => {
+      order.status = status; order.updatedBy = new Types.ObjectId(req.auth!.userId);
+      await order.save({ session });
+      await ProductionEvent.create([{ organizationId: req.auth!.organizationId, productionOrderId: order._id, actorUserId: req.auth!.userId, type: status === "released" ? "order.released" : "order.cancelled", fromStatus, toStatus: status }], { session });
+      await appendAuditEntry({ organizationId: req.auth!.organizationId, actorUserId: req.auth!.userId, action: "production_order.status_changed", resourceType: "production_order", resourceId: String(order._id), requestId: req.requestId, metadata: { fromStatus, toStatus: status } }, session);
+    });
     res.json({ success: true, data: { order } });
   } catch (error) { next(error); }
 });
@@ -90,8 +100,11 @@ productionRouter.patch("/:orderId/operations/:operationId/start", requireRoles(.
     const index = order.routing.findIndex(item => String(item._id) === operationId);
     if (step.status !== "ready" || order.routing.slice(0, index).some(item => item.status !== "completed") || order.routing.some(item => item.status === "in_progress")) { res.status(409).json({ success: false, error: { code: "OPERATION_NOT_READY", message: "Only the next ready operation can be started." } }); return; }
     step.status = "in_progress"; step.startedAt = new Date(); order.status = "in_progress"; order.startedAt ??= new Date(); order.updatedBy = new Types.ObjectId(req.auth!.userId);
-    await order.save();
-    await ProductionEvent.create({ organizationId: req.auth!.organizationId, productionOrderId: order._id, operationId: step._id, actorUserId: req.auth!.userId, type: "operation.started", fromStatus: "ready", toStatus: "in_progress", details: { operationCode: step.code, workCellCode: step.workCellCode, shiftCode: step.shiftCode } });
+    await withMongoTransaction(async session => {
+      await order.save({ session });
+      await ProductionEvent.create([{ organizationId: req.auth!.organizationId, productionOrderId: order._id, operationId: step._id, actorUserId: req.auth!.userId, type: "operation.started", fromStatus: "ready", toStatus: "in_progress", details: { operationCode: step.code, workCellCode: step.workCellCode, shiftCode: step.shiftCode } }], { session });
+      await appendAuditEntry({ organizationId: req.auth!.organizationId, actorUserId: req.auth!.userId, action: "production_operation.started", resourceType: "production_order", resourceId: String(order._id), requestId: req.requestId, metadata: { operationCode: step.code, toStatus: "in_progress" } }, session);
+    });
     res.json({ success: true, data: { order } });
   } catch (error) { next(error); }
 });
@@ -115,11 +128,14 @@ productionRouter.patch("/:orderId/operations/:operationId/complete", requireRole
       order.routing[index + 1]!.status = "ready";
     }
     order.updatedBy = new Types.ObjectId(req.auth!.userId);
-    await order.save();
-    await ProductionEvent.create([
-      { organizationId: req.auth!.organizationId, productionOrderId: order._id, operationId: step._id, actorUserId: req.auth!.userId, type: "output.reported", quantity: { good: output.goodQuantity, scrap: output.scrapQuantity }, details: output.note ? { note: output.note } : undefined },
-      { organizationId: req.auth!.organizationId, productionOrderId: order._id, operationId: step._id, actorUserId: req.auth!.userId, type: finalOperation ? "order.completed" : "operation.completed", fromStatus: "in_progress", toStatus: finalOperation ? "completed" : "completed", details: { operationCode: step.code, nextOperationCode: order.routing[index + 1]?.code } }
-    ]);
+    await withMongoTransaction(async session => {
+      await order.save({ session });
+      await ProductionEvent.create([
+        { organizationId: req.auth!.organizationId, productionOrderId: order._id, operationId: step._id, actorUserId: req.auth!.userId, type: "output.reported", quantity: { good: output.goodQuantity, scrap: output.scrapQuantity }, details: output.note ? { note: output.note } : undefined },
+        { organizationId: req.auth!.organizationId, productionOrderId: order._id, operationId: step._id, actorUserId: req.auth!.userId, type: finalOperation ? "order.completed" : "operation.completed", fromStatus: "in_progress", toStatus: "completed", details: { operationCode: step.code, nextOperationCode: order.routing[index + 1]?.code } }
+      ], { session });
+      await appendAuditEntry({ organizationId: req.auth!.organizationId, actorUserId: req.auth!.userId, action: "production_operation.completed", resourceType: "production_order", resourceId: String(order._id), requestId: req.requestId, metadata: { operationCode: step.code, goodQuantity: output.goodQuantity, scrapQuantity: output.scrapQuantity, orderCompleted: finalOperation } }, session);
+    });
     res.json({ success: true, data: { order } });
   } catch (error) { next(error); }
 });
