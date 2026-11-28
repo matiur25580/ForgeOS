@@ -54,8 +54,7 @@ workforceRouter.put("/:userId", requireRoles(...managers), async (req, res, next
     const result = await withMongoTransaction(async session => {
       const activeAssignments = await MaintenanceWorkOrder.find({
         organizationId, assignedTechnicianId: new Types.ObjectId(userId),
-        status: { $in: ["assigned", "in_progress", "on_hold"] },
-        scheduledWorkStartAt: { $exists: true }, estimatedEffortMinutes: { $exists: true }
+        status: { $in: ["assigned", "in_progress", "on_hold"] }
       }).session(session).select("plantId scheduledWorkStartAt estimatedEffortMinutes requiredSkills workOrderNumber").lean();
       if (input.status === "inactive" && activeAssignments.length) return { conflict: { code: "WORKFORCE_HAS_ACTIVE_ASSIGNMENTS", message: "Complete or reassign active work before deactivating this workforce profile.", activeAssignmentCount: activeAssignments.length } } as const;
       const invalidPlantAssignment = activeAssignments.find(order => !plantIds.some(id => String(id) === String(order.plantId)));
