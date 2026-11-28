@@ -4,7 +4,7 @@
 
 ForgeOS is a multi-tenant manufacturing operations platform designed to help industrial teams coordinate production execution, machine availability, maintenance, quality inspections, and operational performance from a single system.
 
-> Project status: Milestones 1–7 merged; Milestone 8 enterprise hardening is in review. The API includes request correlation, response cache controls, HTTP security regression tests, CodeQL and Dependabot automation. Production hardening gates remain documented.
+> Project status: Milestones 1–8 security foundation merged. API request correlation, response cache controls, HTTP security regression tests, CodeQL and Dependabot automation are in place; additional production hardening gates remain documented.
 
 ## Product vision
 
@@ -58,7 +58,7 @@ Manufacturing teams often manage production schedules, machine downtime, mainten
 | 5. Maintenance operations | Preventive/corrective work orders, technician assignment, explicit downtime intervals and asset maintenance history — merged |
 | 6. Quality management | Versioned inspection plans, quality inspections, non-conformance, disposition, corrective actions — merged |
 | 7. Operations intelligence | Production throughput, downtime, quality yield and inspection dashboards — merged; full OEE awaits planned-time and ideal-cycle standards |
-| 8. Enterprise hardening | Request correlation, API security regression tests, CodeQL and Dependabot — implementation in review; production audit, integration and operational hardening gates remain |
+| 8. Enterprise hardening | Request correlation, API security regression tests, CodeQL and Dependabot — security foundation merged; transactional audit, tenant integration tests and deployment/operations hardening remain production gates |
 
 ## Local development
 
