@@ -1,5 +1,5 @@
 import { useEffect, useState, type FormEvent } from "react";
-import { Activity, ArrowRight, Factory, Gauge, Layers3, LockKeyhole, LogOut, Mail, ShieldCheck, Users, Wrench } from "lucide-react";
+import { Activity, ArrowRight, Factory, Layers3, LockKeyhole, LogOut, Mail, ShieldCheck, Users, Wrench } from "lucide-react";
 import { Registry } from "./Registry.js";
 import { Production } from "./Production.js";
 import { Maintenance } from "./Maintenance.js";
