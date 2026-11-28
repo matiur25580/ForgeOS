@@ -149,7 +149,13 @@ productionSchedulingRouter.patch("/:scheduleId", requireRoles(...writers), async
     const conflict = await findResourceConflict({ organizationId, plantId: schedule.plantId, resourceType: schedule.resourceType, ...(schedule.assetId ? { assetId: schedule.assetId } : {}), ...(schedule.workCellCode ? { workCellCode: schedule.workCellCode } : {}), start: input.scheduledStartAt, end: nextEnd, excludeId: schedule._id });
     if (conflict) { res.status(409).json({ success: false, error: { code: "RESOURCE_SCHEDULE_CONFLICT", message: "The selected resource is already scheduled during this time window." } }); return; }
     const previous = { revision: schedule.revision, scheduledStartAt: schedule.scheduledStartAt, scheduledEndAt: schedule.scheduledEndAt, durationMinutes: schedule.durationMinutes, resourceType: schedule.resourceType, ...(schedule.assetId ? { assetId: schedule.assetId } : {}), ...(schedule.workCellCode ? { workCellCode: schedule.workCellCode } : {}), reason: input.reason, changedBy: new Types.ObjectId(req.auth!.userId), changedAt: new Date() };
-    await withMongoTransaction(async session => {
+    const result = await withMongoTransaction(async session => {
+      if (schedule.assetId) {
+        const maintenanceConflict = await findMaintenanceWindowConflict({ organizationId, assetId: schedule.assetId, start: input.scheduledStartAt, end: nextEnd, session });
+        if (maintenanceConflict) return { conflict: { code: "ASSET_MAINTENANCE_WINDOW_CONFLICT", message: "The asset has an active or planned maintenance window that overlaps this production schedule.", conflictingWorkOrder: maintenanceConflict.workOrderNumber } } as const;
+      }
+      const conflict = await findResourceConflict({ organizationId, plantId: schedule.plantId, resourceType: schedule.resourceType, ...(schedule.assetId ? { assetId: schedule.assetId } : {}), ...(schedule.workCellCode ? { workCellCode: schedule.workCellCode } : {}), start: input.scheduledStartAt, end: nextEnd, excludeId: schedule._id, session });
+      if (conflict) return { conflict: { code: "RESOURCE_SCHEDULE_CONFLICT", message: "The selected resource is already scheduled during this time window." } } as const;
       schedule.revisions.push(previous);
       schedule.revision += 1;
       schedule.scheduledStartAt = input.scheduledStartAt;
@@ -158,8 +164,10 @@ productionSchedulingRouter.patch("/:scheduleId", requireRoles(...writers), async
       schedule.updatedBy = new Types.ObjectId(req.auth!.userId);
       await schedule.save({ session });
       await appendAuditEntry({ organizationId: req.auth!.organizationId, actorUserId: req.auth!.userId, action: "production_schedule.rescheduled", resourceType: "production_schedule", resourceId: String(schedule._id), requestId: req.requestId, metadata: { revision: schedule.revision, reason: input.reason, scheduledStartAt: input.scheduledStartAt.toISOString(), scheduledEndAt: nextEnd.toISOString() } }, session);
+      return { schedule } as const;
     });
-    res.json({ success: true, data: { schedule } });
+    if ("conflict" in result) { res.status(409).json({ success: false, error: result.conflict }); return; }
+    res.json({ success: true, data: { schedule: result.schedule } });
   } catch (error) { next(error); }
 });
 
