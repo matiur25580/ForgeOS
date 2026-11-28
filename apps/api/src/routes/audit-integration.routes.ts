@@ -7,6 +7,7 @@ import { AuditLedgerHead } from "../models/audit-ledger.model.js";
 import { AuditOutbox } from "../models/audit-outbox.model.js";
 import { AUDIT_GENESIS_HASH } from "../services/audit-ledger.service.js";
 import { signAuditCheckpoint, verifyAuditCheckpoint } from "../services/audit-checkpoint.service.js";
+import { evaluateAuditOutboxHealth } from "../services/audit-outbox-health.service.js";
 
 export const auditIntegrationRouter = Router();
 auditIntegrationRouter.use(authenticate, requireRoles("owner", "admin"));
@@ -93,6 +94,27 @@ auditIntegrationRouter.post("/checkpoints/:checkpointId/verify", async (req, res
       signedAt: checkpoint.signedAt.toISOString()
     }, checkpoint.signature, env.AUDIT_CHECKPOINT_SIGNING_KEY);
     res.status(valid ? 200 : 409).json({ success: valid, data: { valid, sequence: checkpoint.sequence, keyId: checkpoint.keyId } });
+  } catch (error) { next(error); }
+});
+
+auditIntegrationRouter.get("/outbox/health", async (req, res, next) => {
+  try {
+    const organizationId = req.auth!.organizationId;
+    const now = new Date();
+    const [pending, inFlight, delivered, failed, expiredLeases, oldestPending] = await Promise.all([
+      AuditOutbox.countDocuments({ organizationId, status: "pending" }),
+      AuditOutbox.countDocuments({ organizationId, status: "in_flight" }),
+      AuditOutbox.countDocuments({ organizationId, status: "delivered" }),
+      AuditOutbox.countDocuments({ organizationId, status: "failed" }),
+      AuditOutbox.countDocuments({ organizationId, status: "in_flight", leaseUntil: { $lte: now } }),
+      AuditOutbox.findOne({ organizationId, status: "pending" }).sort({ createdAt: 1 }).select("createdAt").lean()
+    ]);
+    const health = evaluateAuditOutboxHealth({
+      pending, inFlight, delivered, failed, expiredLeases,
+      oldestPendingAt: oldestPending?.createdAt ?? null,
+      now
+    });
+    res.json({ success: true, data: { health } });
   } catch (error) { next(error); }
 });
 
