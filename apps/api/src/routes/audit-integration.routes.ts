@@ -96,6 +96,28 @@ auditIntegrationRouter.post("/checkpoints/:checkpointId/verify", async (req, res
   } catch (error) { next(error); }
 });
 
+auditIntegrationRouter.get("/outbox/health", async (req, res, next) => {
+  try {
+    const organizationId = req.auth!.organizationId;
+    const now = new Date();
+    const [pending, inFlight, delivered, failed, expiredLeases, oldestPending] = await Promise.all([
+      AuditOutbox.countDocuments({ organizationId, status: "pending" }),
+      AuditOutbox.countDocuments({ organizationId, status: "in_flight" }),
+      AuditOutbox.countDocuments({ organizationId, status: "delivered" }),
+      AuditOutbox.countDocuments({ organizationId, status: "failed" }),
+      AuditOutbox.countDocuments({ organizationId, status: "in_flight", leaseUntil: { $lte: now } }),
+      AuditOutbox.findOne({ organizationId, status: "pending" }).sort({ createdAt: 1 }).select("createdAt").lean()
+    ]);
+    const { evaluateAuditOutboxHealth } = await import("../services/audit-outbox-health.service.js");
+    const health = evaluateAuditOutboxHealth({
+      pending, inFlight, delivered, failed, expiredLeases,
+      oldestPendingAt: oldestPending?.createdAt ?? null,
+      now
+    });
+    res.json({ success: true, data: { health } });
+  } catch (error) { next(error); }
+});
+
 auditIntegrationRouter.get("/outbox", async (req, res, next) => {
   try {
     const query = z.object({
