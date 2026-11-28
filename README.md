@@ -67,7 +67,8 @@ Manufacturing teams often manage production schedules, machine downtime, mainten
 | 12. Event governance & integration reliability | Tenant-scoped outbox health snapshot, backlog age/expired lease/failure visibility, deterministic health evaluation and operational reliability runbook — merged |
 | 13. Material inventory & lot traceability | Tenant-scoped material master, plant-level lots, transactional receipts/issues/adjustments, append-only movement history and audit coupling — merged |
 | 14. Production planning & scheduling intelligence | Tenant-scoped work-cell/asset allocations, overlap conflict checks, schedule lifecycle, revision history and audit integration — merged |
-| 15. Maintenance-aware production scheduling | Planned asset downtime reservations, bidirectional maintenance/production conflict checks, transactional maintenance creation and audit integration — merged |\n| 16. Shift calendar & operating-window governance | Plant-local weekly shift windows, timezone-aware calendar administration, schedule-to-shift validation and audit history — in progress |
+| 15. Maintenance-aware production scheduling | Planned asset downtime reservations, bidirectional maintenance/production conflict checks, transactional maintenance creation and audit integration — merged |
+| 16. Shift calendar & operating-window governance | Plant-local weekly shift windows, timezone-aware calendar administration, schedule-to-shift validation and audit history — in progress |
 
 ## Local development
 
