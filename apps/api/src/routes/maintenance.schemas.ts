@@ -14,9 +14,19 @@ export const createMaintenanceWorkOrderSchema = z.object({
   priority: z.enum(MAINTENANCE_PRIORITIES).default("normal"),
   assignedTechnicianId: objectId.optional(),
   dueAt: z.coerce.date().optional(),
+  scheduledWorkStartAt: z.coerce.date().optional(),
+  scheduledWorkEndAt: z.coerce.date().optional(),
+  estimatedEffortMinutes: z.number().int().min(15).max(10080).optional(),
+  requiredSkills: z.array(z.string().trim().min(2).max(40).regex(/^[A-Za-z0-9][A-Za-z0-9_ -]*$/).transform(value => value.toLowerCase().replaceAll(" ", "_"))).max(20).default([]),
   plannedDowntimeStartAt: z.coerce.date().optional(),
   plannedDowntimeEndAt: z.coerce.date().optional()
 }).strict().superRefine((value, context) => {
+  const hasWorkStart = value.scheduledWorkStartAt !== undefined;
+  const hasWorkEnd = value.scheduledWorkEndAt !== undefined;
+  if (hasWorkStart !== hasWorkEnd) context.addIssue({ code: "custom", path: [hasWorkStart ? "scheduledWorkEndAt" : "scheduledWorkStartAt"], message: "Provide both scheduled work timestamps." });
+  if (hasWorkStart && hasWorkEnd && value.scheduledWorkStartAt! >= value.scheduledWorkEndAt!) context.addIssue({ code: "custom", path: ["scheduledWorkEndAt"], message: "Scheduled work end must be later than its start." });
+  if ((hasWorkStart || hasWorkEnd) !== (value.estimatedEffortMinutes !== undefined)) context.addIssue({ code: "custom", path: ["estimatedEffortMinutes"], message: "Scheduled work requires an estimated effort in minutes." });
+  if (value.assignedTechnicianId && (!hasWorkStart || !hasWorkEnd || value.estimatedEffortMinutes === undefined)) context.addIssue({ code: "custom", path: ["assignedTechnicianId"], message: "A technician assignment requires a scheduled work window and estimated effort." });
   const hasStart = value.plannedDowntimeStartAt !== undefined;
   const hasEnd = value.plannedDowntimeEndAt !== undefined;
   if (hasStart !== hasEnd) context.addIssue({ code: "custom", path: [hasStart ? "plannedDowntimeEndAt" : "plannedDowntimeStartAt"], message: "Provide both planned downtime start and end timestamps." });
