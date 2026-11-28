@@ -13,7 +13,7 @@ test("quality plan requires unique, valid checks and ordered numeric bounds", ()
 test("inspection result input rejects duplicate check codes and unknown fields", () => {
   const base = { planId: id, inspectionNumber: "INSP-001", productionOrderId: id, sampleSize: 5, results: [{ checkCode: "DIM", outcome: "pass" }] };
   assert.equal(createInspectionSchema.safeParse(base).success, true);
-  assert.equal(createInspectionSchema.safeParse({ ...base, results: [...base.results, base.results[0]] }).success, true);
+  assert.equal(createInspectionSchema.safeParse({ ...base, results: [...base.results, base.results[0]] }).success, false);
   assert.equal(createInspectionSchema.safeParse({ ...base, tenantId: id }).success, false);
   assert.equal(createInspectionSchema.safeParse({ ...base, sampleSize: 0 }).success, false);
 });
