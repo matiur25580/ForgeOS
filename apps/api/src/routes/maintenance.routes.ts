@@ -7,6 +7,7 @@ import { MaintenanceEvent } from "../models/maintenance-event.model.js";
 import { MaintenanceWorkOrder } from "../models/maintenance-work-order.model.js";
 import { Membership } from "../models/membership.model.js";
 import { Plant } from "../models/plant.model.js";
+import { User } from "../models/user.model.js";
 import { assignMaintenanceSchema, createMaintenanceWorkOrderSchema, downtimeStartSchema, maintenanceListSchema, maintenanceStatusSchema } from "./maintenance.schemas.js";
 
 export const maintenanceRouter = Router();
@@ -25,8 +26,10 @@ async function activeTechnician(userId: string, organizationId: string) {
 
 maintenanceRouter.get("/technicians", requireRoles(...managers), async (_req, res, next) => {
   try {
-    const members = await Membership.find({ organizationId: _req.auth!.organizationId, status: "active", role: { $in: ["maintenance_technician", "maintenance_manager"] } }).populate("userId", "firstName lastName email status").lean();
-    res.json({ success: true, data: { technicians: members.filter(member => member.userId && typeof member.userId === "object" && "status" in member.userId && member.userId.status === "active").map(member => ({ id: (member.userId as { _id: unknown })._id, firstName: (member.userId as { firstName: string }).firstName, lastName: (member.userId as { lastName: string }).lastName, email: (member.userId as { email: string }).email, role: member.role })) } });
+    const members = await Membership.find({ organizationId: _req.auth!.organizationId, status: "active", role: { $in: ["maintenance_technician", "maintenance_manager"] } }).select("userId role").lean();
+    const users = await User.find({ _id: { $in: members.map(member => member.userId) }, status: "active" }).select("_id firstName lastName email").lean();
+    const rolesByUser = new Map(members.map(member => [String(member.userId), member.role]));
+    res.json({ success: true, data: { technicians: users.map(user => ({ id: String(user._id), firstName: user.firstName, lastName: user.lastName, email: user.email, role: rolesByUser.get(String(user._id)) })) } });
   } catch (error) { next(error); }
 });
 
@@ -105,7 +108,7 @@ maintenanceRouter.patch("/:workOrderId/status", requireRoles(...workers), async 
     if (input.status === "in_progress" && !workOrder.assignedTechnicianId) { res.status(409).json({ success: false, error: { code: "ASSIGNEE_REQUIRED", message: "Assign a maintenance technician before starting work." } }); return; }
     if (input.status === "completed" && workOrder.downtimeIntervals.some(interval => interval.startedAt && !interval.endedAt)) { res.status(409).json({ success: false, error: { code: "DOWNTIME_STILL_OPEN", message: "End the active downtime interval before completing the work order." } }); return; }
     if (input.status === "in_progress") workOrder.startedAt ??= new Date();
-    if (input.status === "completed") { workOrder.completedAt = new Date(); workOrder.completionNotes = input.completionNotes; }
+    if (input.status === "completed") { workOrder.completedAt = new Date(); if (input.completionNotes !== undefined) workOrder.completionNotes = input.completionNotes; }
     workOrder.status = input.status; await workOrder.save();
     await MaintenanceEvent.create({ organizationId: req.auth!.organizationId, workOrderId: workOrder._id, assetId: workOrder.assetId, actorUserId: req.auth!.userId, type: input.status === "completed" ? "work_order.completed" : "work_order.status_changed", fromStatus, toStatus: input.status, details: input.completionNotes ? { completionNotes: input.completionNotes } : undefined });
     res.json({ success: true, data: { workOrder } });
@@ -150,7 +153,7 @@ maintenanceRouter.post("/:workOrderId/downtime/end", requireRoles(...workers), a
     if (!asset) { res.status(404).json({ success: false, error: { code: "ASSET_NOT_FOUND", message: "The related asset no longer exists." } }); return; }
     const previous = workOrder.assetStatusBeforeDowntime ?? "operational";
     if (asset.status === "maintenance") asset.status = previous;
-    workOrder.assetStatusBeforeDowntime = undefined;
+    workOrder.assetStatusBeforeDowntime = null;
     asset.updatedBy = new Types.ObjectId(req.auth!.userId);
     await Promise.all([workOrder.save(), asset.save()]);
     await Promise.all([
