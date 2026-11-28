@@ -112,7 +112,8 @@ inventoryRouter.get("/lots", async (req, res, next) => {
       InventoryLot.find(filter).populate("materialId", "materialCode name unitOfMeasure category").populate("plantId", "code name").sort({ [query.sort]: query.order === "asc" ? 1 : -1, _id: 1 }).skip((query.page - 1) * query.limit).limit(query.limit).lean(),
       InventoryLot.countDocuments(filter)
     ]);
-    res.json({ success: true, data: { lots, pagination: { page: query.page, limit: query.limit, total, pages: Math.ceil(total / query.limit) } } });
+    const visibleLots = lots.map(lot => ({ ...lot, displayStatus: lot.expiryDate && new Date(lot.expiryDate).getTime() < Date.now() && lot.status === "active" ? "expired" : lot.status }));
+    res.json({ success: true, data: { lots: visibleLots, pagination: { page: query.page, limit: query.limit, total, pages: Math.ceil(total / query.limit) } } });
   } catch (error) { next(error); }
 });
 
