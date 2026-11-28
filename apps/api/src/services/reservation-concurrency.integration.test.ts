@@ -88,7 +88,7 @@ async function raceReservations(input: {
   } finally {
     await reservations.deleteMany({ organizationId });
     await AuditOutbox.deleteMany({ organizationId });
-    await AuditLedgerEntry.deleteMany({ organizationId });
+    await AuditLedgerEntry.collection.deleteMany({ organizationId });
     await AuditLedgerHead.deleteMany({ organizationId });
   }
 }
