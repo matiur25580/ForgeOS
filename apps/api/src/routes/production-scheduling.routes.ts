@@ -5,6 +5,7 @@ import { Asset } from "../models/asset.model.js";
 import { Plant } from "../models/plant.model.js";
 import { ProductionOrder } from "../models/production-order.model.js";
 import { ProductionSchedule } from "../models/production-schedule.model.js";
+import { MaintenanceWorkOrder } from "../models/maintenance-work-order.model.js";
 import { appendAuditEntry, withMongoTransaction } from "../services/audit-ledger.service.js";
 import { createProductionScheduleSchema, productionScheduleListSchema, productionScheduleStatusSchema, updateProductionScheduleSchema } from "./production-scheduling.schemas.js";
 
@@ -27,6 +28,19 @@ async function findResourceConflict(input: {
   if (input.resourceType === "asset") filter.assetId = input.assetId;
   else filter.workCellCode = input.workCellCode;
   return ProductionSchedule.findOne(filter).populate("productionOrderId", "orderNumber").lean();
+}
+
+async function findMaintenanceWindowConflict(input: {
+  organizationId: Types.ObjectId; assetId: Types.ObjectId; start: Date; end: Date;
+}) {
+  return MaintenanceWorkOrder.findOne({
+    organizationId: input.organizationId, assetId: input.assetId,
+    status: { $in: ["requested", "assigned", "in_progress", "on_hold"] },
+    $or: [
+      { plannedDowntimeStartAt: { $lt: input.end }, plannedDowntimeEndAt: { $gt: input.start } },
+      { downtimeIntervals: { $elemMatch: { startedAt: { $lt: input.end }, endedAt: { $exists: false } } } }
+    ]
+  }).select("workOrderNumber status plannedDowntimeStartAt plannedDowntimeEndAt").lean();
 }
 
 productionSchedulingRouter.get("/", async (req, res, next) => {
@@ -72,6 +86,10 @@ productionSchedulingRouter.post("/", requireRoles(...writers), async (req, res, 
     const existing = await ProductionSchedule.findOne({ organizationId, productionOrderId: orderId, operationId });
     if (existing) { res.status(409).json({ success: false, error: { code: "OPERATION_ALREADY_SCHEDULED", message: "This operation already has a schedule. Update its existing schedule instead." } }); return; }
     const scheduledEndAt = endAt(input.scheduledStartAt, input.durationMinutes);
+    if (assetId) {
+      const maintenanceConflict = await findMaintenanceWindowConflict({ organizationId, assetId, start: input.scheduledStartAt, end: scheduledEndAt });
+      if (maintenanceConflict) { res.status(409).json({ success: false, error: { code: "ASSET_MAINTENANCE_WINDOW_CONFLICT", message: "The asset has an active or planned maintenance window that overlaps this production schedule.", conflictingWorkOrder: maintenanceConflict.workOrderNumber } }); return; }
+    }
     const conflict = await findResourceConflict({ organizationId, plantId, resourceType: input.resourceType, ...(assetId ? { assetId } : {}), ...(input.workCellCode ? { workCellCode: input.workCellCode } : {}), start: input.scheduledStartAt, end: scheduledEndAt });
     if (conflict) { res.status(409).json({ success: false, error: { code: "RESOURCE_SCHEDULE_CONFLICT", message: "The selected resource is already scheduled during this time window.", conflictingOrder: (conflict.productionOrderId as unknown as { orderNumber?: string })?.orderNumber } }); return; }
     const schedule = await withMongoTransaction(async session => {
@@ -100,6 +118,10 @@ productionSchedulingRouter.patch("/:scheduleId", requireRoles(...writers), async
     if (!schedule) { res.status(404).json({ success: false, error: { code: "SCHEDULE_NOT_FOUND", message: "The schedule was not found in this organization." } }); return; }
     if (schedule.status !== "planned") { res.status(409).json({ success: false, error: { code: "SCHEDULE_NOT_EDITABLE", message: "Only planned schedules can be rescheduled. Published schedules may only be cancelled." } }); return; }
     const nextEnd = endAt(input.scheduledStartAt, input.durationMinutes);
+    if (schedule.assetId) {
+      const maintenanceConflict = await findMaintenanceWindowConflict({ organizationId, assetId: schedule.assetId, start: input.scheduledStartAt, end: nextEnd });
+      if (maintenanceConflict) { res.status(409).json({ success: false, error: { code: "ASSET_MAINTENANCE_WINDOW_CONFLICT", message: "The asset has an active or planned maintenance window that overlaps this production schedule.", conflictingWorkOrder: maintenanceConflict.workOrderNumber } }); return; }
+    }
     const conflict = await findResourceConflict({ organizationId, plantId: schedule.plantId, resourceType: schedule.resourceType, ...(schedule.assetId ? { assetId: schedule.assetId } : {}), ...(schedule.workCellCode ? { workCellCode: schedule.workCellCode } : {}), start: input.scheduledStartAt, end: nextEnd, excludeId: schedule._id });
     if (conflict) { res.status(409).json({ success: false, error: { code: "RESOURCE_SCHEDULE_CONFLICT", message: "The selected resource is already scheduled during this time window." } }); return; }
     const previous = { revision: schedule.revision, scheduledStartAt: schedule.scheduledStartAt, scheduledEndAt: schedule.scheduledEndAt, durationMinutes: schedule.durationMinutes, resourceType: schedule.resourceType, ...(schedule.assetId ? { assetId: schedule.assetId } : {}), ...(schedule.workCellCode ? { workCellCode: schedule.workCellCode } : {}), reason: input.reason, changedBy: new Types.ObjectId(req.auth!.userId), changedAt: new Date() };
