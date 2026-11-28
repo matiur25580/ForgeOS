@@ -51,7 +51,28 @@ workforceRouter.put("/:userId", requireRoles(...managers), async (req, res, next
     const plantIds = input.plantIds.map(id => new Types.ObjectId(id));
     const plantCount = await Plant.countDocuments({ _id: { $in: plantIds }, organizationId, status: "active" });
     if (plantCount !== plantIds.length) { res.status(400).json({ success: false, error: { code: "INVALID_PLANT_SCOPE", message: "Every assigned plant must be active and belong to this organization." } }); return; }
-    const profile = await withMongoTransaction(async session => {
+    const result = await withMongoTransaction(async session => {
+      const activeAssignments = await MaintenanceWorkOrder.find({
+        organizationId, assignedTechnicianId: new Types.ObjectId(userId),
+        status: { $in: ["assigned", "in_progress", "on_hold"] },
+        scheduledWorkStartAt: { $exists: true }, estimatedEffortMinutes: { $exists: true }
+      }).session(session).select("plantId scheduledWorkStartAt estimatedEffortMinutes requiredSkills workOrderNumber").lean();
+      const invalidPlantAssignment = activeAssignments.find(order => !plantIds.some(id => String(id) === String(order.plantId)));
+      if (invalidPlantAssignment) return { conflict: { code: "WORKFORCE_PLANT_SCOPE_IN_USE", message: "Cannot remove a plant while the technician has active assignments there.", workOrderNumber: invalidPlantAssignment.workOrderNumber } } as const;
+      const invalidSkillAssignment = activeAssignments.find(order => (order.requiredSkills ?? []).some(skill => !input.skills.includes(skill)));
+      if (invalidSkillAssignment) return { conflict: { code: "WORKFORCE_SKILL_IN_USE", message: "Cannot remove a competency that is required by an active assignment.", workOrderNumber: invalidSkillAssignment.workOrderNumber } } as const;
+      const weeklyTotals = new Map<number, number>();
+      for (const order of activeAssignments) {
+        if (!order.scheduledWorkStartAt) continue;
+        const weekStart = new Date(order.scheduledWorkStartAt);
+        const day = (weekStart.getUTCDay() + 6) % 7;
+        weekStart.setUTCHours(0, 0, 0, 0);
+        weekStart.setUTCDate(weekStart.getUTCDate() - day);
+        const key = weekStart.getTime();
+        weeklyTotals.set(key, (weeklyTotals.get(key) ?? 0) + (order.estimatedEffortMinutes ?? 0));
+      }
+      const overCapacity = [...weeklyTotals.entries()].find(([, minutes]) => minutes > input.weeklyCapacityMinutes);
+      if (overCapacity) return { conflict: { code: "WORKFORCE_CAPACITY_BELOW_COMMITTED_LOAD", message: "The new weekly capacity is below already committed work.", committedMinutes: overCapacity[1], requestedCapacityMinutes: input.weeklyCapacityMinutes } } as const;
       const updated = await WorkforceProfile.findOneAndUpdate(
         { organizationId, userId: new Types.ObjectId(userId) },
         { $set: { ...input, plantIds, updatedBy: new Types.ObjectId(req.auth!.userId) } },
@@ -63,9 +84,10 @@ workforceRouter.put("/:userId", requireRoles(...managers), async (req, res, next
         action: "workforce_profile.upserted", resourceType: "workforce_profile", resourceId: userId,
         requestId: req.requestId, metadata: { plantIds: input.plantIds, skills: input.skills, weeklyCapacityMinutes: input.weeklyCapacityMinutes, status: input.status }
       }, session);
-      return updated;
+      return { profile: updated } as const;
     });
-    res.json({ success: true, data: { profile } });
+    if ("conflict" in result) { res.status(409).json({ success: false, error: result.conflict }); return; }
+    res.json({ success: true, data: { profile: result.profile } });
   } catch (error) { next(error); }
 });
 
