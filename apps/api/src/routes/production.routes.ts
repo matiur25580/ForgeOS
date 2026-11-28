@@ -81,7 +81,7 @@ productionRouter.patch("/:orderId/status", requireRoles(...writers), async (req,
 
 productionRouter.patch("/:orderId/operations/:operationId/start", requireRoles(...writers), async (req, res, next) => {
   try {
-    const operationId = typeof operationId === "string" ? operationId : "";
+    const operationId = typeof req.params.operationId === "string" ? req.params.operationId : "";
     const order = await ProductionOrder.findOne({ _id: req.params.orderId, organizationId: req.auth!.organizationId });
     if (!order) { res.status(404).json({ success: false, error: { code: "PRODUCTION_ORDER_NOT_FOUND", message: "The production order was not found in this organization." } }); return; }
     if (!["released", "in_progress"].includes(order.status)) { res.status(409).json({ success: false, error: { code: "ORDER_NOT_RELEASED", message: "Release the order before starting an operation." } }); return; }
@@ -98,7 +98,7 @@ productionRouter.patch("/:orderId/operations/:operationId/start", requireRoles(.
 
 productionRouter.patch("/:orderId/operations/:operationId/complete", requireRoles(...writers), async (req, res, next) => {
   try {
-    const operationId = typeof operationId === "string" ? operationId : "";
+    const operationId = typeof req.params.operationId === "string" ? req.params.operationId : "";
     const output = operationOutputSchema.parse(req.body);
     const order = await ProductionOrder.findOne({ _id: req.params.orderId, organizationId: req.auth!.organizationId });
     if (!order) { res.status(404).json({ success: false, error: { code: "PRODUCTION_ORDER_NOT_FOUND", message: "The production order was not found in this organization." } }); return; }
