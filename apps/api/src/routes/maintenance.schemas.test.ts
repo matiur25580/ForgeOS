@@ -32,3 +32,13 @@ test("downtime reason is bounded and list pagination is capped", () => {
   assert.throws(() => maintenanceListSchema.parse({ limit: "500" }));
   assert.equal(maintenanceListSchema.parse({ page: "2" }).page, 2);
 });
+
+test("planned downtime requires a valid start/end pair", () => {
+  const start = "2026-12-03T08:00:00.000Z";
+  const end = "2026-12-03T12:00:00.000Z";
+  const parsed = createMaintenanceWorkOrderSchema.parse({ ...valid, plannedDowntimeStartAt: start, plannedDowntimeEndAt: end });
+  assert.equal(parsed.plannedDowntimeStartAt?.toISOString(), start);
+  assert.equal(parsed.plannedDowntimeEndAt?.toISOString(), end);
+  assert.throws(() => createMaintenanceWorkOrderSchema.parse({ ...valid, plannedDowntimeStartAt: start }));
+  assert.throws(() => createMaintenanceWorkOrderSchema.parse({ ...valid, plannedDowntimeStartAt: end, plannedDowntimeEndAt: start }));
+});
