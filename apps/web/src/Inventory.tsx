@@ -20,7 +20,7 @@ const label = (value: string) => value.replaceAll("_", " ");
 export function Inventory({ token, profile }: InventoryProps) {
   const [materials, setMaterials] = useState<Material[]>([]);
   const [lots, setLots] = useState<Lot[]>([]);
-  const [movements, setMovements] = useState<Movement[]>([]);
+  const [movements, setMovements] = useState<Movement[]>([]);\n  const [stockTotals, setStockTotals] = useState<{ materialId: string; onHand: number }[]>([]);
   const [plants, setPlants] = useState<Plant[]>([]);
   const [busy, setBusy] = useState(false), [error, setError] = useState(""), [notice, setNotice] = useState("");
   const [materialForm, setMaterialForm] = useState({ materialCode: "", name: "", category: "raw_material", unitOfMeasure: "kg", reorderPoint: "0" });
@@ -29,13 +29,13 @@ export function Inventory({ token, profile }: InventoryProps) {
   const canManage = managers.includes(profile.role), canOperate = operators.includes(profile.role);
   async function load() {
     try {
-      const [m, l, p, v] = await Promise.all([
+      const [m, l, p, v, summary] = await Promise.all([
         request<{ materials: Material[] }>("/materials?limit=100&status=active", token),
         request<{ lots: Lot[] }>("/inventory/lots?limit=100&sort=receivedAt&order=desc", token),
         request<{ plants: Plant[] }>("/plants?limit=100", token),
         request<{ movements: Movement[] }>("/inventory/movements?limit=12", token)
       ]);
-      setMaterials(m.materials); setLots(l.lots); setPlants(p.plants); setMovements(v.movements);
+      setMaterials(m.materials); setLots(l.lots); setPlants(p.plants); setMovements(v.movements); setStockTotals(summary.inventory);
       setReceiptForm(value => ({ ...value, plantId: value.plantId || p.plants[0]?._id || "", materialId: value.materialId || m.materials[0]?._id || "" }));
     } catch (e) { setError(e instanceof Error ? e.message : "Unable to load inventory."); }
   }
@@ -68,7 +68,7 @@ export function Inventory({ token, profile }: InventoryProps) {
       setNotice("Inventory movement recorded."); await load();
     } catch (e) { setError(e instanceof Error ? e.message : "Unable to record movement."); } finally { setBusy(false); }
   }
-  const lowStock = materials.filter(m => lots.filter(l => l.materialId?._id === m._id && l.status !== "blocked").reduce((sum, lot) => sum + lot.onHandQuantity, 0) <= m.reorderPoint).length;
+  const lowStock = materials.filter(m => (stockTotals.find(row => row.materialId === m._id)?.onHand ?? 0) <= m.reorderPoint).length;
   return <section className="registry-wrap">
     <div className="registry-heading"><div><span className="eyebrow">SUPPLY / MATERIAL CONTROL</span><h2>Materials & inventory</h2><p>Track plant-level lots, receipts, production issues and auditable stock adjustments.</p></div><button className="registry-refresh" onClick={() => void load()} disabled={busy}><RefreshCw size={14}/> Refresh</button></div>
     <div className="registry-stats"><article><Boxes size={17}/><strong>{materials.length}</strong><span>Materials</span></article><article><ArrowDownToLine size={17}/><strong>{lots.length}</strong><span>Inventory lots</span></article><article><span className="registry-dot"/><strong>{lowStock}</strong><span>At / below reorder point</span></article></div>
