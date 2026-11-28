@@ -16,8 +16,9 @@ export const replaceShiftCalendarSchema = z.object({
 }).strict().superRefine((value, context) => {
   const codes = new Set<string>();
   for (const window of value.windows) {
-    if (codes.has(window.code)) context.addIssue({ code: "custom", path: ["windows"], message: "Shift codes must be unique within a calendar." });
-    codes.add(window.code);
+    const key = `${window.weekday}:${window.code}`;
+    if (codes.has(key)) context.addIssue({ code: "custom", path: ["windows"], message: "Shift codes must be unique within each weekday." });
+    codes.add(key);
   }
   for (let weekday = 0; weekday <= 6; weekday += 1) {
     const day = value.windows.filter(window => window.weekday === weekday).sort((a, b) => a.startMinute - b.startMinute);
