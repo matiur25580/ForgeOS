@@ -66,6 +66,14 @@ qualityRouter.post("/inspections", requireRoles(...inspectors), async (req, res,
     const plan = await QualityPlan.findOne({ _id: input.planId, organizationId: req.auth!.organizationId, status: "active" }).lean();
     if (!plan) { res.status(404).json({ success: false, error: { code: "QUALITY_PLAN_NOT_FOUND", message: "An active quality plan in this organization is required." } }); return; }
     if (input.results.some(result => !plan.checks.some(check => check.code === result.checkCode))) { res.status(400).json({ success: false, error: { code: "UNKNOWN_QUALITY_CHECK", message: "Inspection results must reference checks from the selected plan." } }); return; }
+    for (const result of input.results) {
+      const check = plan.checks.find(item => item.code === result.checkCode)!;
+      if ((check.minimum !== undefined || check.maximum !== undefined) && result.outcome !== "not_applicable") {
+        if (result.observedValue === undefined) { res.status(400).json({ success: false, error: { code: "OBSERVED_VALUE_REQUIRED", message: "A numeric observed value is required for check " + check.code + "." } }); return; }
+        const within = (check.minimum === undefined || result.observedValue >= check.minimum) && (check.maximum === undefined || result.observedValue <= check.maximum);
+        if ((within && result.outcome !== "pass") || (!within && result.outcome !== "fail")) { res.status(400).json({ success: false, error: { code: "QUALITY_OUTCOME_MISMATCH", message: "Outcome for " + check.code + " must match its configured numeric limits." } }); return; }
+      }
+    }
     if (new Set(input.results.map(result => result.checkCode)).size !== input.results.length) { res.status(400).json({ success: false, error: { code: "DUPLICATE_QUALITY_RESULT", message: "Each plan check may appear only once in an inspection." } }); return; }
     const plant = await Plant.findOne({ _id: plan.plantId, organizationId: req.auth!.organizationId, status: "active" }).select("_id").lean();
     if (!plant) { res.status(409).json({ success: false, error: { code: "PLANT_INACTIVE", message: "The quality plan plant is not active." } }); return; }
