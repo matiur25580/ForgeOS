@@ -108,11 +108,13 @@ workforceRouter.get("/:userId/capacity", requireRoles(...managers), async (req, 
     const weeks = (to.getTime() - from.getTime()) / (7 * 24 * 60 * 60 * 1000);
     const availableCapacityMinutes = Math.floor(profile.weeklyCapacityMinutes * weeks);
     const overlaps: Array<{ first: string; second: string }> = [];
-    for (let index = 1; index < workOrders.length; index += 1) {
-      const previous = workOrders[index - 1]!;
-      const current = workOrders[index]!;
-      if (previous.scheduledWorkEndAt && current.scheduledWorkStartAt && previous.scheduledWorkEndAt > current.scheduledWorkStartAt) {
-        overlaps.push({ first: previous.workOrderNumber, second: current.workOrderNumber });
+    for (let firstIndex = 0; firstIndex < workOrders.length; firstIndex += 1) {
+      const first = workOrders[firstIndex]!;
+      for (let secondIndex = firstIndex + 1; secondIndex < workOrders.length; secondIndex += 1) {
+        const second = workOrders[secondIndex]!;
+        if (first.scheduledWorkEndAt && second.scheduledWorkStartAt && first.scheduledWorkEndAt > second.scheduledWorkStartAt) {
+          overlaps.push({ first: first.workOrderNumber, second: second.workOrderNumber });
+        }
       }
     }
     res.json({ success: true, data: {
