@@ -155,7 +155,7 @@ maintenanceRouter.post("/", requireRoles(...managers), async (req, res, next) =>
           ...(created.scheduledWorkStartAt ? { scheduledWorkStartAt: created.scheduledWorkStartAt.toISOString() } : {}),
           ...(created.scheduledWorkEndAt ? { scheduledWorkEndAt: created.scheduledWorkEndAt.toISOString() } : {}),
           ...(created.estimatedEffortMinutes !== undefined ? { estimatedEffortMinutes: created.estimatedEffortMinutes } : {}),
-          requiredSkills: created.requiredSkills,
+          requiredSkills: created.requiredSkills.join(","),
           ...(created.plannedDowntimeStartAt ? { plannedDowntimeStartAt: created.plannedDowntimeStartAt.toISOString() } : {}),
           ...(created.plannedDowntimeEndAt ? { plannedDowntimeEndAt: created.plannedDowntimeEndAt.toISOString() } : {})
         }
