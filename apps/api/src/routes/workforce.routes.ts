@@ -83,7 +83,7 @@ workforceRouter.put("/:userId", requireRoles(...managers), async (req, res, next
       await appendAuditEntry({
         organizationId: req.auth!.organizationId, actorUserId: req.auth!.userId,
         action: "workforce_profile.upserted", resourceType: "workforce_profile", resourceId: userId,
-        requestId: req.requestId, metadata: { plantIds: input.plantIds, skills: input.skills, weeklyCapacityMinutes: input.weeklyCapacityMinutes, status: input.status }
+        requestId: req.requestId, metadata: { plantIds: input.plantIds.join(","), skills: input.skills.join(","), weeklyCapacityMinutes: input.weeklyCapacityMinutes, status: input.status }
       }, session);
       return { profile: updated } as const;
     });
