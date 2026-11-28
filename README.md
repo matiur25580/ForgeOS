@@ -4,7 +4,7 @@
 
 ForgeOS is a multi-tenant manufacturing operations platform designed to help industrial teams coordinate production execution, machine availability, maintenance, quality inspections, and operational performance from a single system.
 
-> Project status: Milestones 1–6 merged; quality management includes inspection plans, inspections, non-conformance, disposition and CAPA.
+> Project status: Milestones 1–6 merged; Milestone 7 operations intelligence is implemented on a feature branch pending validation and review.
 
 ## Product vision
 
@@ -27,7 +27,7 @@ Manufacturing teams often manage production schedules, machine downtime, mainten
 4. **Maintenance operations** — preventive/corrective work orders, assignment, downtime windows, and maintenance history.
 5. **Quality management** — versioned inspection plans, inspection outcomes, non-conformance records, disposition, and corrective actions.
 6. **Operational intelligence** — OEE inputs and explainable metrics for availability, performance, quality, downtime, and throughput.
-7. **Audit and traceability** — append-oriented business events, actor attribution, and operational history.
+7. **Operations intelligence** — tenant-scoped production throughput, recorded downtime, quality yield and inspection trends with transparent metric definitions.\n8. **Audit and traceability** — append-oriented business events, actor attribution, and operational history.
 
 ## Engineering principles
 
@@ -57,7 +57,7 @@ Manufacturing teams often manage production schedules, machine downtime, mainten
 | 4. Production execution | Tenant-scoped orders, SKU/routing, work-cell/shift assignment, operation lifecycle and good/scrap reporting — merged |
 | 5. Maintenance operations | Preventive/corrective work orders, technician assignment, explicit downtime intervals and asset maintenance history — merged |
 | 6. Quality management | Versioned inspection plans, quality inspections, non-conformance, disposition, corrective actions — merged |
-| 7. Operations intelligence | Explainable OEE, throughput, downtime and quality dashboards |
+| 7. Operations intelligence | Production throughput, downtime, quality yield and inspection dashboards — implementation in review; full OEE awaits planned-time and ideal-cycle standards |
 | 8. Enterprise hardening | Integration boundaries, audit verification, performance and security tests |
 
 ## Local development
@@ -74,7 +74,7 @@ Copy `.env.example` to `.env`, then run `docker compose up --build` to start Mon
 - Authenticated React workspace, current organization context and owner/admin team access panel.
 - MongoDB replica-set transactions for registration and refresh rotation.
 
-See [Identity and tenancy documentation](docs/IDENTITY-AND-TENANCY.md), [Plant and asset registry](docs/PLANT-AND-ASSET-REGISTRY.md), [Production execution](docs/PRODUCTION-EXECUTION.md), [Maintenance operations](docs/MAINTENANCE-OPERATIONS.md), and [Quality management](docs/QUALITY-MANAGEMENT.md).
+See [Identity and tenancy documentation](docs/IDENTITY-AND-TENANCY.md), [Plant and asset registry](docs/PLANT-AND-ASSET-REGISTRY.md), [Production execution](docs/PRODUCTION-EXECUTION.md), [Maintenance operations](docs/MAINTENANCE-OPERATIONS.md), [Quality management](docs/QUALITY-MANAGEMENT.md), and [Operations intelligence](docs/OPERATIONS-INTELLIGENCE.md).
 
 ## Security disclosure
 
