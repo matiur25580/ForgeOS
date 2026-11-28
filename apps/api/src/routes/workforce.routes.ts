@@ -57,6 +57,7 @@ workforceRouter.put("/:userId", requireRoles(...managers), async (req, res, next
         status: { $in: ["assigned", "in_progress", "on_hold"] },
         scheduledWorkStartAt: { $exists: true }, estimatedEffortMinutes: { $exists: true }
       }).session(session).select("plantId scheduledWorkStartAt estimatedEffortMinutes requiredSkills workOrderNumber").lean();
+      if (input.status === "inactive" && activeAssignments.length) return { conflict: { code: "WORKFORCE_HAS_ACTIVE_ASSIGNMENTS", message: "Complete or reassign active work before deactivating this workforce profile.", activeAssignmentCount: activeAssignments.length } } as const;
       const invalidPlantAssignment = activeAssignments.find(order => !plantIds.some(id => String(id) === String(order.plantId)));
       if (invalidPlantAssignment) return { conflict: { code: "WORKFORCE_PLANT_SCOPE_IN_USE", message: "Cannot remove a plant while the technician has active assignments there.", workOrderNumber: invalidPlantAssignment.workOrderNumber } } as const;
       const invalidSkillAssignment = activeAssignments.find(order => (order.requiredSkills ?? []).some(skill => !input.skills.includes(skill)));
