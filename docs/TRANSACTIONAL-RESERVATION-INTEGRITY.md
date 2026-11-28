@@ -32,4 +32,13 @@ These writes append to the tenant audit ledger in the same transaction. The audi
 5. Confirm every committed reservation has its corresponding audit-ledger entry and no rejected transaction leaves a reservation or audit event.
 6. Run the API typecheck, build, lint, and test suite, then verify CI and CodeQL on the exact PR head.
 
-The repository currently has schema/service unit tests, but deterministic multi-request MongoDB integration tests are still required to turn this checklist into automated concurrency regression coverage.
+## Automated concurrency regression coverage
+
+The API test suite now includes MongoDB-backed concurrency integration tests. CI starts a single-node MongoDB 7 replica set and runs the tests against it:
+
+- Two simultaneous transactions model a production schedule and planned maintenance downtime competing for the same asset window.
+- Two simultaneous transactions model production schedules competing for the same work-cell window.
+- Both initial attempts are deliberately synchronized after their conflict reads, forcing the race where both observe an empty window.
+- The test verifies exactly one transaction commits, one reservation document remains, and only one audit-ledger entry/outbox event is written.
+
+These tests exercise the shared tenant audit-ledger serialization and MongoDB transaction-retry primitive used by the route write paths. They are integration tests of the transaction/reservation pattern, not full HTTP endpoint tests. Direct HTTP-level tests for create/reschedule/status routes, including the reschedule-versus-new-reservation race, remain additional coverage to add.
