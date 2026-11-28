@@ -125,8 +125,8 @@ inventoryRouter.post("/receipts", requireRoles(...stockManagers), async (req, re
     const input = receiveInventorySchema.parse(req.body);
     const result = await withMongoTransaction(async session => {
       const [plant, material] = await Promise.all([
-        Plant.findOne({ _id: input.plantId, organizationId: req.auth!.organizationId, status: "active" }).session(session).lean(),
-        Material.findOne({ _id: input.materialId, organizationId: req.auth!.organizationId, status: "active" }).session(session).lean()
+        Plant.findOne({ _id: new Types.ObjectId(input.plantId), organizationId: req.auth!.organizationId, status: "active" }).session(session).lean(),
+        Material.findOne({ _id: new Types.ObjectId(input.materialId), organizationId: req.auth!.organizationId, status: "active" }).session(session).lean()
       ]);
       if (!plant || !material) return { unavailable: true as const };
       const [lot] = await InventoryLot.create([{
@@ -168,7 +168,7 @@ inventoryRouter.post("/lots/:lotId/transactions", requireRoles(...stockOperators
       if (input.type === "issue") {
         if (input.productionOrderId) {
           const order = await ProductionOrder.findOne({
-            _id: input.productionOrderId, organizationId: req.auth!.organizationId,
+            _id: new Types.ObjectId(input.productionOrderId), organizationId: req.auth!.organizationId,
             plantId: lot.plantId, status: { $in: ["released", "in_progress"] }
           }).session(session).select("_id").lean();
           if (!order) return { kind: "order_not_found" as const };
