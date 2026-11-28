@@ -7,6 +7,7 @@ import { AuditLedgerHead } from "../models/audit-ledger.model.js";
 import { AuditOutbox } from "../models/audit-outbox.model.js";
 import { AUDIT_GENESIS_HASH } from "../services/audit-ledger.service.js";
 import { signAuditCheckpoint, verifyAuditCheckpoint } from "../services/audit-checkpoint.service.js";
+import { evaluateAuditOutboxHealth } from "../services/audit-outbox-health.service.js";
 
 export const auditIntegrationRouter = Router();
 auditIntegrationRouter.use(authenticate, requireRoles("owner", "admin"));
@@ -108,7 +109,6 @@ auditIntegrationRouter.get("/outbox/health", async (req, res, next) => {
       AuditOutbox.countDocuments({ organizationId, status: "in_flight", leaseUntil: { $lte: now } }),
       AuditOutbox.findOne({ organizationId, status: "pending" }).sort({ createdAt: 1 }).select("createdAt").lean()
     ]);
-    const { evaluateAuditOutboxHealth } = await import("../services/audit-outbox-health.service.js");
     const health = evaluateAuditOutboxHealth({
       pending, inFlight, delivered, failed, expiredLeases,
       oldestPendingAt: oldestPending?.createdAt ?? null,
