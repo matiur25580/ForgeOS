@@ -77,17 +77,19 @@ export async function deliverAuditOutboxBatch(
     if (!item) break;
     claimed += 1;
     try {
-      const receipt = await publisher.publish(item.message);\n      const receiptId = receipt && typeof receipt === "object" ? receipt.receiptId : undefined;
-      await AuditOutbox.updateOne(
+      const receipt = await publisher.publish(item.message);
+      const receiptId = receipt && typeof receipt === "object" ? receipt.receiptId : undefined;
+      const acknowledgement = await AuditOutbox.updateOne(
         { _id: item.outboxId, organizationId, status: "in_flight", leaseToken: item.leaseToken },
         { $set: { status: "delivered", deliveredAt: new Date(), receiptId, leaseUntil: null, leaseToken: null, lastErrorCode: null } }
       );
-      if (acknowledgement.modifiedCount === 1) delivered += 1;\n      else deferred += 1;
+      if (acknowledgement.modifiedCount === 1) delivered += 1;
+      else deferred += 1;
     } catch (error) {
       const exhausted = item.attempts >= MAX_AUDIT_DELIVERY_ATTEMPTS;
       const errorCode = error instanceof Error ? error.name.slice(0, 80) : "PublisherError";
       await AuditOutbox.updateOne(
-        { _id: (item.message as unknown as { _id?: string })._id, organizationId, status: "in_flight", leaseToken: item.leaseToken },
+        { _id: item.outboxId, organizationId, status: "in_flight", leaseToken: item.leaseToken },
         { $set: {
           status: exhausted ? "failed" : "pending",
           availableAt: new Date(Date.now() + auditRetryDelayMs(item.attempts)),
