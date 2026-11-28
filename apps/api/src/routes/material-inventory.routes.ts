@@ -10,6 +10,7 @@ import { appendAuditEntry, withMongoTransaction } from "../services/audit-ledger
 import {
   createMaterialSchema,
   inventoryLotListSchema,
+  inventoryLotParamsSchema,
   inventoryLotStatusSchema,
   inventoryMovementListSchema,
   inventoryTransactionSchema,
@@ -26,6 +27,7 @@ inventoryRouter.use(authenticate);
 const materialManagers = ["owner", "admin", "plant_manager"];
 const stockManagers = ["owner", "admin", "plant_manager"];
 const stockOperators = ["owner", "admin", "plant_manager", "production_supervisor"];
+const escapeRegex = (value: string) => value.replace(/[.*+?^${}()|[\\]\\\\]/g, "\\const stockOperators = ["owner", "admin", "plant_manager", "production_supervisor"];");
 
 materialRouter.get("/", async (req, res, next) => {
   try {
@@ -107,7 +109,7 @@ inventoryRouter.get("/lots", async (req, res, next) => {
     if (query.plantId) filter.plantId = query.plantId;
     if (query.materialId) filter.materialId = query.materialId;
     if (query.status) filter.status = query.status;
-    if (query.q) filter.$or = [{ lotCode: { $regex: query.q, $options: "i" } }, { supplierLotCode: { $regex: query.q, $options: "i" } }];
+    if (query.q) { const safeQuery = escapeRegex(query.q); filter.$or = [{ lotCode: { $regex: safeQuery, $options: "i" } }, { supplierLotCode: { $regex: safeQuery, $options: "i" } }]; }
     const [lots, total] = await Promise.all([
       InventoryLot.find(filter).populate("materialId", "materialCode name unitOfMeasure category").populate("plantId", "code name").sort({ [query.sort]: query.order === "asc" ? 1 : -1, _id: 1 }).skip((query.page - 1) * query.limit).limit(query.limit).lean(),
       InventoryLot.countDocuments(filter)
@@ -153,10 +155,11 @@ inventoryRouter.post("/receipts", requireRoles(...stockManagers), async (req, re
 
 inventoryRouter.post("/lots/:lotId/transactions", requireRoles(...stockOperators), async (req, res, next) => {
   try {
+    const { lotId } = inventoryLotParamsSchema.parse(req.params);
     const input = inventoryTransactionSchema.parse(req.body);
     if (input.type === "adjustment" && !materialManagers.includes(req.auth!.role)) { res.status(403).json({ success: false, error: { code: "INSUFFICIENT_PERMISSIONS", message: "Only owners, admins and plant managers may adjust stock." } }); return; }
     const result = await withMongoTransaction(async session => {
-      const lot = await InventoryLot.findOne({ _id: req.params.lotId, organizationId: req.auth!.organizationId }).session(session);
+      const lot = await InventoryLot.findOne({ _id: new Types.ObjectId(lotId), organizationId: req.auth!.organizationId }).session(session);
       if (!lot) return { kind: "not_found" as const };
       if (lot.status === "blocked" || (lot.expiryDate && lot.expiryDate.getTime() < Date.now())) return { kind: "unavailable" as const };
       let type: "issue" | "adjustment_in" | "adjustment_out";
@@ -234,6 +237,7 @@ inventoryRouter.get("/summary", async (req, res, next) => {
 
 inventoryRouter.patch("/lots/:lotId/status", requireRoles(...stockManagers), async (req, res, next) => {
   try {
+    const { lotId } = inventoryLotParamsSchema.parse(req.params);
     const { status } = inventoryLotStatusSchema.parse(req.body);
     const result = await withMongoTransaction(async session => {
       const lot = await InventoryLot.findOne({ _id: req.params.lotId, organizationId: req.auth!.organizationId }).session(session);
