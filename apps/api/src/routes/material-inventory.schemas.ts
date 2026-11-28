@@ -4,7 +4,8 @@ import { INVENTORY_LOT_STATUSES } from "../models/inventory-lot.model.js";
 
 const objectId = z.string().regex(/^[a-f\d]{24}$/i);
 const code = (max: number) => z.string().trim().min(2).max(max).regex(/^[A-Za-z0-9][A-Za-z0-9_-]*$/).transform(value => value.toUpperCase());
-const quantity = z.number().finite().positive().max(1000000000).refine(value => Number.isInteger(value * 1000), { message: "Quantity supports at most three decimal places." });
+const hasThreeDecimalPlaces = (value: number) => Math.abs(value * 1000 - Math.round(value * 1000)) < 1e-8;
+const quantity = z.number().finite().positive().max(1000000000).refine(hasThreeDecimalPlaces, { message: "Quantity supports at most three decimal places." });
 
 export const createMaterialSchema = z.object({
   materialCode: code(48),
@@ -12,7 +13,7 @@ export const createMaterialSchema = z.object({
   description: z.string().trim().max(1000).optional(),
   category: z.enum(MATERIAL_CATEGORIES),
   unitOfMeasure: z.enum(MATERIAL_UNITS),
-  reorderPoint: z.number().finite().min(0).max(1000000000).refine(value => Number.isInteger(value * 1000), { message: "Reorder point supports at most three decimal places." }).default(0)
+  reorderPoint: z.number().finite().min(0).max(1000000000).refine(hasThreeDecimalPlaces, { message: "Reorder point supports at most three decimal places." }).default(0)
 }).strict();
 
 export const updateMaterialSchema = z.object({
