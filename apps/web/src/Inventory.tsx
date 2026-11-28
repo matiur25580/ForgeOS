@@ -33,7 +33,8 @@ export function Inventory({ token, profile }: InventoryProps) {
         request<{ materials: Material[] }>("/materials?limit=100&status=active", token),
         request<{ lots: Lot[] }>("/inventory/lots?limit=100&sort=receivedAt&order=desc", token),
         request<{ plants: Plant[] }>("/plants?limit=100", token),
-        request<{ movements: Movement[] }>("/inventory/movements?limit=12", token)
+        request<{ movements: Movement[] }>("/inventory/movements?limit=12", token),
+        request<{ inventory: { materialId: string; onHand: number }[] }>("/inventory/summary", token)
       ]);
       setMaterials(m.materials); setLots(l.lots); setPlants(p.plants); setMovements(v.movements); setStockTotals(summary.inventory);
       setReceiptForm(value => ({ ...value, plantId: value.plantId || p.plants[0]?._id || "", materialId: value.materialId || m.materials[0]?._id || "" }));
