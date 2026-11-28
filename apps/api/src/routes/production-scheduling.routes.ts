@@ -1,5 +1,5 @@
 import { Router } from "express";
-import { Types } from "mongoose";
+import { Types, type ClientSession } from "mongoose";
 import { authenticate, requireRoles } from "../middleware/auth.middleware.js";
 import { Asset } from "../models/asset.model.js";
 import { Plant } from "../models/plant.model.js";
@@ -19,7 +19,7 @@ function endAt(start: Date, minutes: number): Date { return new Date(start.getTi
 
 async function findResourceConflict(input: {
   organizationId: Types.ObjectId; plantId: Types.ObjectId; resourceType: "asset" | "work_cell";
-  assetId?: Types.ObjectId; workCellCode?: string; start: Date; end: Date; excludeId?: Types.ObjectId;
+  assetId?: Types.ObjectId; workCellCode?: string; start: Date; end: Date; excludeId?: Types.ObjectId; session?: ClientSession;
 }) {
   const filter: Record<string, unknown> = {
     organizationId: input.organizationId, plantId: input.plantId,
@@ -29,11 +29,11 @@ async function findResourceConflict(input: {
   if (input.excludeId) filter._id = { $ne: input.excludeId };
   if (input.resourceType === "asset") filter.assetId = input.assetId;
   else filter.workCellCode = input.workCellCode;
-  return ProductionSchedule.findOne(filter).populate("productionOrderId", "orderNumber").lean();
+  return ProductionSchedule.findOne(filter).session(input.session ?? null).populate("productionOrderId", "orderNumber").lean();
 }
 
 async function findMaintenanceWindowConflict(input: {
-  organizationId: Types.ObjectId; assetId: Types.ObjectId; start: Date; end: Date;
+  organizationId: Types.ObjectId; assetId: Types.ObjectId; start: Date; end: Date; session?: ClientSession;
 }) {
   return MaintenanceWorkOrder.findOne({
     organizationId: input.organizationId, assetId: input.assetId,
@@ -42,7 +42,7 @@ async function findMaintenanceWindowConflict(input: {
       { plannedDowntimeStartAt: { $lt: input.end }, plannedDowntimeEndAt: { $gt: input.start } },
       { downtimeIntervals: { $elemMatch: { startedAt: { $lt: input.end }, endedAt: { $exists: false } } } }
     ]
-  }).select("workOrderNumber status plannedDowntimeStartAt plannedDowntimeEndAt").lean();
+  }).session(input.session ?? null).select("workOrderNumber status plannedDowntimeStartAt plannedDowntimeEndAt").lean();
 }
 
 productionSchedulingRouter.get("/", async (req, res, next) => {
@@ -99,7 +99,18 @@ productionSchedulingRouter.post("/", requireRoles(...writers), async (req, res, 
     }
     const conflict = await findResourceConflict({ organizationId, plantId, resourceType: input.resourceType, ...(assetId ? { assetId } : {}), ...(input.workCellCode ? { workCellCode: input.workCellCode } : {}), start: input.scheduledStartAt, end: scheduledEndAt });
     if (conflict) { res.status(409).json({ success: false, error: { code: "RESOURCE_SCHEDULE_CONFLICT", message: "The selected resource is already scheduled during this time window.", conflictingOrder: (conflict.productionOrderId as unknown as { orderNumber?: string })?.orderNumber } }); return; }
-    const schedule = await withMongoTransaction(async session => {
+    const result = await withMongoTransaction(async session => {
+      // Recheck every reservation inside the transaction. Audit-ledger head updates
+      // serialize tenant mutations; a retried transaction therefore sees committed
+      // reservations before it can create another overlapping reservation.
+      if (assetId) {
+        const maintenanceConflict = await findMaintenanceWindowConflict({ organizationId, assetId, start: input.scheduledStartAt, end: scheduledEndAt, session });
+        if (maintenanceConflict) return { conflict: { code: "ASSET_MAINTENANCE_WINDOW_CONFLICT", message: "The asset has an active or planned maintenance window that overlaps this production schedule.", conflictingWorkOrder: maintenanceConflict.workOrderNumber } } as const;
+      }
+      const conflict = await findResourceConflict({ organizationId, plantId, resourceType: input.resourceType, ...(assetId ? { assetId } : {}), ...(input.workCellCode ? { workCellCode: input.workCellCode } : {}), start: input.scheduledStartAt, end: scheduledEndAt, session });
+      if (conflict) return { conflict: { code: "RESOURCE_SCHEDULE_CONFLICT", message: "The selected resource is already scheduled during this time window.", conflictingOrder: (conflict.productionOrderId as unknown as { orderNumber?: string })?.orderNumber } } as const;
+      const duplicate = await ProductionSchedule.findOne({ organizationId, productionOrderId: orderId, operationId }).session(session).lean();
+      if (duplicate) return { conflict: { code: "OPERATION_ALREADY_SCHEDULED", message: "This operation already has a schedule. Update its existing schedule instead." } } as const;
       const [created] = await ProductionSchedule.create([{
         organizationId, plantId, productionOrderId: orderId, operationId, resourceType: input.resourceType,
         ...(assetId ? { assetId } : { workCellCode: input.workCellCode }),
@@ -108,9 +119,10 @@ productionSchedulingRouter.post("/", requireRoles(...writers), async (req, res, 
       }], { session });
       if (!created) throw new Error("Production schedule creation returned no document.");
       await appendAuditEntry({ organizationId: req.auth!.organizationId, actorUserId: req.auth!.userId, action: "production_schedule.created", resourceType: "production_schedule", resourceId: String(created._id), requestId: req.requestId, metadata: { productionOrderId: String(orderId), resourceType: input.resourceType, scheduledStartAt: input.scheduledStartAt.toISOString(), scheduledEndAt: scheduledEndAt.toISOString() } }, session);
-      return created;
+      return { schedule: created } as const;
     });
-    res.status(201).json({ success: true, data: { schedule } });
+    if ("conflict" in result) { res.status(409).json({ success: false, error: result.conflict }); return; }
+    res.status(201).json({ success: true, data: { schedule: result.schedule } });
   } catch (error) { next(error); }
 });
 
