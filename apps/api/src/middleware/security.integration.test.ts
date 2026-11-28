@@ -9,8 +9,8 @@ process.env.WEB_ORIGIN = "http://localhost:5173";
 process.env.API_PREFIX = "/api/v1";
 
 const { app } = await import("../app.js");
-let server: Server;
-let baseUrl: string;
+let server: Server | undefined;
+let baseUrl = "";
 
 before(async () => {
   server = app.listen(0, "127.0.0.1");
@@ -24,7 +24,8 @@ before(async () => {
 });
 
 after(async () => {
-  await new Promise<void>((resolve, reject) => server.close(error => error ? reject(error) : resolve()));
+  if (!server) return;
+  await new Promise<void>((resolve, reject) => server!.close(error => error ? reject(error) : resolve()));
 });
 
 test("live health endpoint returns standard security headers and a generated request ID", async () => {
