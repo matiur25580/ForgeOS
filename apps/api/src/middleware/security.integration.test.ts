@@ -13,19 +13,21 @@ let server: Server | undefined;
 let baseUrl = "";
 
 before(async () => {
-  server = app.listen(0, "127.0.0.1");
+  const activeServer = app.listen(0, "127.0.0.1");
+  server = activeServer;
   await new Promise<void>((resolve, reject) => {
-    server.once("listening", resolve);
-    server.once("error", reject);
+    activeServer.once("listening", resolve);
+    activeServer.once("error", reject);
   });
-  const address = server.address();
+  const address = activeServer.address();
   if (!address || typeof address === "string") throw new Error("Test server did not bind to a TCP port.");
   baseUrl = `http://127.0.0.1:${address.port}`;
 });
 
 after(async () => {
-  if (!server) return;
-  await new Promise<void>((resolve, reject) => server!.close(error => error ? reject(error) : resolve()));
+  const activeServer = server;
+  if (!activeServer) return;
+  await new Promise<void>((resolve, reject) => activeServer.close(error => error ? reject(error) : resolve()));
 });
 
 test("live health endpoint returns standard security headers and a generated request ID", async () => {
