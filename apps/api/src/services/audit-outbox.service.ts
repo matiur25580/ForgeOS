@@ -25,7 +25,7 @@ export interface AuditEventPublisher {
 
 export function auditRetryDelayMs(attempt: number): number {
   const boundedAttempt = Math.max(1, Math.min(attempt, MAX_AUDIT_DELIVERY_ATTEMPTS));
-  return Math.min(60 * 60 * 1000, 1_000 * (2 ** (boundedAttempt - 1)));
+  return Math.min(60_000, 1_000 * (2 ** (boundedAttempt - 1)));
 }
 
 export async function claimAuditOutboxMessage(organizationId: string, now = new Date()) {
