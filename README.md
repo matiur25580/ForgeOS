@@ -4,7 +4,7 @@
 
 ForgeOS is a multi-tenant manufacturing operations platform designed to help industrial teams coordinate production execution, machine availability, maintenance, quality inspections, and operational performance from a single system.
 
-> Project status: Milestones 1–4 merged; Milestone 5 maintenance operations implemented on the feature branch pending CI and review.
+> Project status: Milestones 1–5 merged; Milestone 6 quality management is in implementation and validation.
 
 ## Product vision
 
@@ -25,7 +25,7 @@ Manufacturing teams often manage production schedules, machine downtime, mainten
 2. **Plant and asset registry** — plants, production lines, work cells, machines, and criticality.
 3. **Production execution** — production orders, routing steps, shift plans, output capture, and order progress.
 4. **Maintenance operations** — preventive/corrective work orders, assignment, downtime windows, and maintenance history.
-5. **Quality management** — inspection plans, non-conformance records, disposition, and corrective actions.
+5. **Quality management** — versioned inspection plans, inspection outcomes, non-conformance records, disposition, and corrective actions.
 6. **Operational intelligence** — OEE inputs and explainable metrics for availability, performance, quality, downtime, and throughput.
 7. **Audit and traceability** — append-oriented business events, actor attribution, and operational history.
 
@@ -55,8 +55,8 @@ Manufacturing teams often manage production schedules, machine downtime, mainten
 | 2. Enterprise identity | Authentication, organizations, membership, RBAC, tenant isolation — merged |
 | 3. Plant & asset registry | Plants, lines, work cells, machines, criticality, asset lifecycle — merged |
 | 4. Production execution | Tenant-scoped orders, SKU/routing, work-cell/shift assignment, operation lifecycle and good/scrap reporting — merged |
-| 5. Maintenance operations | Preventive/corrective work orders, technician assignment, explicit downtime intervals and asset maintenance history — implemented on feature branch |
-| 6. Quality management | Inspection plans, non-conformance, disposition, corrective action |
+| 5. Maintenance operations | Preventive/corrective work orders, technician assignment, explicit downtime intervals and asset maintenance history — merged |
+| 6. Quality management | Versioned inspection plans, quality inspections, non-conformance, disposition, corrective actions — in progress |
 | 7. Operations intelligence | Explainable OEE, throughput, downtime and quality dashboards |
 | 8. Enterprise hardening | Integration boundaries, audit verification, performance and security tests |
 
@@ -74,7 +74,7 @@ Copy `.env.example` to `.env`, then run `docker compose up --build` to start Mon
 - Authenticated React workspace, current organization context and owner/admin team access panel.
 - MongoDB replica-set transactions for registration and refresh rotation.
 
-See [Identity and tenancy documentation](docs/IDENTITY-AND-TENANCY.md), [Plant and asset registry](docs/PLANT-AND-ASSET-REGISTRY.md), [Production execution](docs/PRODUCTION-EXECUTION.md), and [Maintenance operations](docs/MAINTENANCE-OPERATIONS.md).
+See [Identity and tenancy documentation](docs/IDENTITY-AND-TENANCY.md), [Plant and asset registry](docs/PLANT-AND-ASSET-REGISTRY.md), [Production execution](docs/PRODUCTION-EXECUTION.md), [Maintenance operations](docs/MAINTENANCE-OPERATIONS.md), and [Quality management](docs/QUALITY-MANAGEMENT.md).
 
 ## Security disclosure
 
