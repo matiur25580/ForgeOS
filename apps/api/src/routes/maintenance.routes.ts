@@ -84,12 +84,37 @@ maintenanceRouter.post("/", requireRoles(...managers), async (req, res, next) =>
       if (maintenanceConflict) { res.status(409).json({ success: false, error: { code: "MAINTENANCE_WINDOW_CONFLICT", message: "Another active maintenance work order already reserves this asset during the requested downtime window.", conflictingWorkOrder: maintenanceConflict.workOrderNumber } }); return; }
       if (productionConflict) { res.status(409).json({ success: false, error: { code: "PRODUCTION_SCHEDULE_CONFLICT", message: "An active production schedule already reserves this asset during the requested downtime window.", conflictingOrder: (productionConflict.productionOrderId as unknown as { orderNumber?: string })?.orderNumber } }); return; }
     }
-    const workOrder = await MaintenanceWorkOrder.create({
-      ...input, organizationId: req.auth!.organizationId, requestedBy: req.auth!.userId,
-      ...(input.assignedTechnicianId ? { status: "assigned", assignedAt: new Date() } : {})
+    const workOrder = await withMongoTransaction(async session => {
+      const [created] = await MaintenanceWorkOrder.create([{
+        ...input, organizationId: req.auth!.organizationId, requestedBy: req.auth!.userId,
+        ...(input.assignedTechnicianId ? { status: "assigned", assignedAt: new Date() } : {})
+      }], { session });
+      if (!created) throw new Error("Maintenance work order creation returned no document.");
+      await MaintenanceEvent.create([{
+        organizationId: req.auth!.organizationId, workOrderId: created._id, assetId: created.assetId,
+        actorUserId: req.auth!.userId, type: "work_order.created", toStatus: created.status,
+        details: {
+          workOrderNumber: created.workOrderNumber, type: created.type, priority: created.priority,
+          ...(created.plannedDowntimeStartAt ? { plannedDowntimeStartAt: created.plannedDowntimeStartAt.toISOString() } : {}),
+          ...(created.plannedDowntimeEndAt ? { plannedDowntimeEndAt: created.plannedDowntimeEndAt.toISOString() } : {})
+        }
+      }], { session });
+      if (input.assignedTechnicianId) await MaintenanceEvent.create([{
+        organizationId: req.auth!.organizationId, workOrderId: created._id, assetId: created.assetId,
+        actorUserId: req.auth!.userId, type: "work_order.assigned", details: { assignedTechnicianId: input.assignedTechnicianId }
+      }], { session });
+      await appendAuditEntry({
+        organizationId: req.auth!.organizationId, actorUserId: req.auth!.userId,
+        action: "maintenance_work_order.created", resourceType: "maintenance_work_order",
+        resourceId: String(created._id), requestId: req.requestId,
+        metadata: {
+          assetId: String(created.assetId), type: created.type, priority: created.priority,
+          ...(created.plannedDowntimeStartAt ? { plannedDowntimeStartAt: created.plannedDowntimeStartAt.toISOString() } : {}),
+          ...(created.plannedDowntimeEndAt ? { plannedDowntimeEndAt: created.plannedDowntimeEndAt.toISOString() } : {})
+        }
+      }, session);
+      return created;
     });
-    await MaintenanceEvent.create({ organizationId: req.auth!.organizationId, workOrderId: workOrder._id, assetId: workOrder.assetId, actorUserId: req.auth!.userId, type: "work_order.created", toStatus: workOrder.status, details: { workOrderNumber: workOrder.workOrderNumber, type: workOrder.type, priority: workOrder.priority } });
-    if (input.assignedTechnicianId) await MaintenanceEvent.create({ organizationId: req.auth!.organizationId, workOrderId: workOrder._id, assetId: workOrder.assetId, actorUserId: req.auth!.userId, type: "work_order.assigned", details: { assignedTechnicianId: input.assignedTechnicianId } });
     res.status(201).json({ success: true, data: { workOrder } });
   } catch (error) { next(error); }
 });
