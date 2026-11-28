@@ -87,7 +87,29 @@ maintenanceRouter.post("/", requireRoles(...managers), async (req, res, next) =>
       if (maintenanceConflict) { res.status(409).json({ success: false, error: { code: "MAINTENANCE_WINDOW_CONFLICT", message: "Another active maintenance work order already reserves this asset during the requested downtime window.", conflictingWorkOrder: maintenanceConflict.workOrderNumber } }); return; }
       if (productionConflict) { res.status(409).json({ success: false, error: { code: "PRODUCTION_SCHEDULE_CONFLICT", message: "An active production schedule already reserves this asset during the requested downtime window.", conflictingOrder: (productionConflict.productionOrderId as unknown as { orderNumber?: string })?.orderNumber } }); return; }
     }
-    const workOrder = await withMongoTransaction(async session => {
+    const result = await withMongoTransaction(async session => {
+      // Recheck downtime and production reservations in the same transaction as
+      // the write. The tenant audit-ledger head provides a shared write-conflict
+      // point across scheduling and maintenance mutations.
+      if (input.plannedDowntimeStartAt && input.plannedDowntimeEndAt) {
+        const [maintenanceConflict, productionConflict] = await Promise.all([
+          MaintenanceWorkOrder.findOne({
+            organizationId: req.auth!.organizationId, assetId: input.assetId,
+            status: { $in: ["requested", "assigned", "in_progress", "on_hold"] },
+            $or: [
+              { plannedDowntimeStartAt: { $lt: input.plannedDowntimeEndAt }, plannedDowntimeEndAt: { $gt: input.plannedDowntimeStartAt } },
+              { downtimeIntervals: { $elemMatch: { startedAt: { $lt: input.plannedDowntimeEndAt }, endedAt: { $exists: false } } } }
+            ]
+          }).session(session).select("workOrderNumber").lean(),
+          ProductionSchedule.findOne({
+            organizationId: req.auth!.organizationId, plantId: input.plantId, assetId: input.assetId,
+            status: { $in: ["planned", "published"] },
+            scheduledStartAt: { $lt: input.plannedDowntimeEndAt }, scheduledEndAt: { $gt: input.plannedDowntimeStartAt }
+          }).session(session).select("productionOrderId").populate("productionOrderId", "orderNumber").lean()
+        ]);
+        if (maintenanceConflict) return { conflict: { code: "MAINTENANCE_WINDOW_CONFLICT", message: "Another active maintenance work order already reserves this asset during the requested downtime window.", conflictingWorkOrder: maintenanceConflict.workOrderNumber } } as const;
+        if (productionConflict) return { conflict: { code: "PRODUCTION_SCHEDULE_CONFLICT", message: "An active production schedule already reserves this asset during the requested downtime window.", conflictingOrder: (productionConflict.productionOrderId as unknown as { orderNumber?: string })?.orderNumber } } as const;
+      }
       const [created] = await MaintenanceWorkOrder.create([{
         ...input, organizationId: req.auth!.organizationId, requestedBy: req.auth!.userId,
         ...(input.assignedTechnicianId ? { status: "assigned", assignedAt: new Date() } : {})
@@ -116,9 +138,10 @@ maintenanceRouter.post("/", requireRoles(...managers), async (req, res, next) =>
           ...(created.plannedDowntimeEndAt ? { plannedDowntimeEndAt: created.plannedDowntimeEndAt.toISOString() } : {})
         }
       }, session);
-      return created;
+      return { workOrder: created } as const;
     });
-    res.status(201).json({ success: true, data: { workOrder } });
+    if ("conflict" in result) { res.status(409).json({ success: false, error: result.conflict }); return; }
+    res.status(201).json({ success: true, data: { workOrder: result.workOrder } });
   } catch (error) { next(error); }
 });
 
