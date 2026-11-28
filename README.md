@@ -4,7 +4,7 @@
 
 ForgeOS is a multi-tenant manufacturing operations platform designed to help industrial teams coordinate production execution, machine availability, maintenance, quality inspections, and operational performance from a single system.
 
-> Project status: Milestones 1–14 merged; Milestone 15 maintenance-aware production scheduling is in review. Production lifecycle controls, tenant audit integrity, signed checkpoint exports, transactional audit event delivery, tenant-scoped outbox health visibility, and plant-level material inventory and lot traceability are implemented; external provider activation remains an operator integration task.
+> Project status: Milestones 1–16 are merged. Production lifecycle controls, tenant audit integrity, signed checkpoint exports, transactional audit event delivery, tenant-scoped outbox health visibility, plant-level material inventory and lot traceability, maintenance-aware scheduling, and timezone-aware shift-window governance are implemented. External provider activation, production infrastructure, and recovery drills remain operator responsibilities.
 
 ## Product vision
 
@@ -68,7 +68,7 @@ Manufacturing teams often manage production schedules, machine downtime, mainten
 | 13. Material inventory & lot traceability | Tenant-scoped material master, plant-level lots, transactional receipts/issues/adjustments, append-only movement history and audit coupling — merged |
 | 14. Production planning & scheduling intelligence | Tenant-scoped work-cell/asset allocations, overlap conflict checks, schedule lifecycle, revision history and audit integration — merged |
 | 15. Maintenance-aware production scheduling | Planned asset downtime reservations, bidirectional maintenance/production conflict checks, transactional maintenance creation and audit integration — merged |
-| 16. Shift calendar & operating-window governance | Plant-local weekly shift windows, timezone-aware calendar administration, schedule-to-shift validation and audit history — in progress |
+| 16. Shift calendar & operating-window governance | Plant-local weekly shift windows, timezone-aware calendar administration, schedule-to-shift validation and audit history — merged |
 
 ## Local development
 
