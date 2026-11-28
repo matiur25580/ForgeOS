@@ -68,9 +68,9 @@ qualityRouter.post("/inspections", requireRoles(...inspectors), async (req, res,
     if (input.results.some(result => !plan.checks.some(check => check.code === result.checkCode))) { res.status(400).json({ success: false, error: { code: "UNKNOWN_QUALITY_CHECK", message: "Inspection results must reference checks from the selected plan." } }); return; }
     for (const result of input.results) {
       const check = plan.checks.find(item => item.code === result.checkCode)!;
-      if ((check.minimum !== undefined || check.maximum !== undefined) && result.outcome !== "not_applicable") {
+      if ((check.minimum != null || check.maximum != null) && result.outcome !== "not_applicable") {
         if (result.observedValue === undefined) { res.status(400).json({ success: false, error: { code: "OBSERVED_VALUE_REQUIRED", message: "A numeric observed value is required for check " + check.code + "." } }); return; }
-        const within = (check.minimum === undefined || result.observedValue >= check.minimum) && (check.maximum === undefined || result.observedValue <= check.maximum);
+        const within = (check.minimum == null || result.observedValue >= check.minimum) && (check.maximum == null || result.observedValue <= check.maximum);
         if ((within && result.outcome !== "pass") || (!within && result.outcome !== "fail")) { res.status(400).json({ success: false, error: { code: "QUALITY_OUTCOME_MISMATCH", message: "Outcome for " + check.code + " must match its configured numeric limits." } }); return; }
       }
     }
