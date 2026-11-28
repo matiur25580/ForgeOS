@@ -25,7 +25,7 @@ const assetSchema = new Schema({
   evidence: { type: [evidenceSchema], default: [] },
   createdBy: { type: Schema.Types.ObjectId, ref: "User", required: true },
   updatedBy: { type: Schema.Types.ObjectId, ref: "User", required: true }
-}, { timestamps: true });
+}, { timestamps: true, optimisticConcurrency: true });
 assetSchema.index({ organizationId: 1, assetCode: 1 }, { unique: true });
 assetSchema.index({ organizationId: 1, plantId: 1, status: 1 });
 assetSchema.index({ organizationId: 1, category: 1, criticality: 1 });
