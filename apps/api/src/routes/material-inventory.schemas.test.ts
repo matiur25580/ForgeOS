@@ -5,6 +5,7 @@ import {
   inventoryLotListSchema,
   inventoryMovementListSchema,
   inventoryLotStatusSchema,
+  inventoryLotParamsSchema,
   inventoryTransactionSchema,
   receiveInventorySchema,
   updateMaterialSchema
@@ -59,4 +60,6 @@ test("inventory list queries bound pagination and validate tenant-owned filters"
   assert.equal(inventoryMovementListSchema.parse({ type: "issue" }).type, "issue");
   assert.equal(inventoryLotStatusSchema.parse({ status: "blocked" }).status, "blocked");
   assert.throws(() => inventoryLotStatusSchema.parse({ status: "depleted" }));
+  assert.equal(inventoryLotParamsSchema.parse({ lotId: "507f1f77bcf86cd799439011" }).lotId, "507f1f77bcf86cd799439011");
+  assert.throws(() => inventoryLotParamsSchema.parse({ lotId: "not-an-object-id" }));
 });
