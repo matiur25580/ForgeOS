@@ -35,6 +35,8 @@ const maintenanceWorkOrderSchema = new Schema({
 
 maintenanceWorkOrderSchema.index({ organizationId: 1, workOrderNumber: 1 }, { unique: true });
 maintenanceWorkOrderSchema.index({ organizationId: 1, plantId: 1, status: 1, priority: 1, dueAt: 1 });
+maintenanceWorkOrderSchema.index({ organizationId: 1, plantId: 1, status: 1, createdAt: -1 });
+maintenanceWorkOrderSchema.index({ organizationId: 1, plantId: 1, dueAt: 1 });
 maintenanceWorkOrderSchema.index({ organizationId: 1, assetId: 1, createdAt: -1 });
 maintenanceWorkOrderSchema.index({ organizationId: 1, assignedTechnicianId: 1, status: 1 });
 export const MaintenanceWorkOrder = model("MaintenanceWorkOrder", maintenanceWorkOrderSchema);
