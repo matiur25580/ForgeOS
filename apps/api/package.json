@@ -17,7 +17,7 @@
     "express": "^5.3.0",
     "express-rate-limit": "^8.7.5",
     "helmet": "^8.1.0",
-    "mongoose": "^9.13.1",
+    "mongoose": "^8.24.10",
     "zod": "^4.6.7",
     "bcryptjs": "^3.0.3",
     "cookie-parser": "^1.4.7",
