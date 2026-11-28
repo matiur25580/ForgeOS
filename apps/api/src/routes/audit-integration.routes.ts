@@ -27,6 +27,26 @@ auditIntegrationRouter.post("/checkpoints", async (req, res, next) => {
       algorithm: "HMAC-SHA256" as const,
       signedAt: signedAt.toISOString()
     };
+    const existing = await AuditCheckpoint.findOne({
+      organizationId: req.auth!.organizationId,
+      sequence: payload.sequence
+    }).lean();
+    if (existing) {
+      const existingPayload = {
+        organizationId: String(existing.organizationId),
+        sequence: existing.sequence,
+        headHash: existing.headHash,
+        keyId: existing.keyId,
+        algorithm: "HMAC-SHA256" as const,
+        signedAt: existing.signedAt.toISOString()
+      };
+      if (!verifyAuditCheckpoint(existingPayload, existing.signature, env.AUDIT_CHECKPOINT_SIGNING_KEY)) {
+        res.status(409).json({ success: false, error: { code: "CHECKPOINT_ALREADY_EXISTS", message: "A checkpoint exists for this sequence but cannot be verified with the active signing key." } });
+        return;
+      }
+      res.status(200).json({ success: true, data: { checkpoint: existing, exportPayload: { ...existingPayload, signature: existing.signature } } });
+      return;
+    }
     const signature = signAuditCheckpoint(payload, env.AUDIT_CHECKPOINT_SIGNING_KEY);
     const [checkpoint] = await AuditCheckpoint.create([{
       organizationId: req.auth!.organizationId,
