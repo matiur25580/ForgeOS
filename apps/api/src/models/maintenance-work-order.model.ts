@@ -25,6 +25,10 @@ const maintenanceWorkOrderSchema = new Schema({
   assignedTechnicianId: { type: Schema.Types.ObjectId, ref: "User" },
   assignedAt: { type: Date },
   dueAt: { type: Date },
+  scheduledWorkStartAt: { type: Date },
+  scheduledWorkEndAt: { type: Date },
+  estimatedEffortMinutes: { type: Number, min: 15, max: 10080 },
+  requiredSkills: { type: [String], default: [] },
   plannedDowntimeStartAt: { type: Date },
   plannedDowntimeEndAt: { type: Date },
   startedAt: { type: Date },
@@ -42,4 +46,5 @@ maintenanceWorkOrderSchema.index({ organizationId: 1, plantId: 1, dueAt: 1 });
 maintenanceWorkOrderSchema.index({ organizationId: 1, assetId: 1, createdAt: -1 });
 maintenanceWorkOrderSchema.index({ organizationId: 1, assetId: 1, plannedDowntimeStartAt: 1, plannedDowntimeEndAt: 1, status: 1 });
 maintenanceWorkOrderSchema.index({ organizationId: 1, assignedTechnicianId: 1, status: 1 });
+maintenanceWorkOrderSchema.index({ organizationId: 1, assignedTechnicianId: 1, scheduledWorkStartAt: 1, scheduledWorkEndAt: 1, status: 1 });
 export const MaintenanceWorkOrder = model("MaintenanceWorkOrder", maintenanceWorkOrderSchema);

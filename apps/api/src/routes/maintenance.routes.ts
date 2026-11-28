@@ -1,5 +1,6 @@
 import { Router } from "express";
 import { appendAuditEntry, withMongoTransaction } from "../services/audit-ledger.service.js";
+import { validateTechnicianCapacity } from "../services/workforce-capacity.service.js";
 import { Types } from "mongoose";
 import { authenticate, requireRoles } from "../middleware/auth.middleware.js";
 import { Asset } from "../models/asset.model.js";
@@ -88,6 +89,19 @@ maintenanceRouter.post("/", requireRoles(...managers), async (req, res, next) =>
       if (productionConflict) { res.status(409).json({ success: false, error: { code: "PRODUCTION_SCHEDULE_CONFLICT", message: "An active production schedule already reserves this asset during the requested downtime window.", conflictingOrder: (productionConflict.productionOrderId as unknown as { orderNumber?: string })?.orderNumber } }); return; }
     }
     const result = await withMongoTransaction(async session => {
+      if (input.assignedTechnicianId && input.scheduledWorkStartAt && input.scheduledWorkEndAt && input.estimatedEffortMinutes !== undefined) {
+        const eligibleMember = await Membership.findOne({
+          userId: input.assignedTechnicianId, organizationId: req.auth!.organizationId,
+          status: "active", role: { $in: ["maintenance_technician", "maintenance_manager"] }
+        }).session(session).select("_id").lean();
+        if (!eligibleMember) return { capacityConflict: { code: "TECHNICIAN_NOT_ELIGIBLE", message: "Assigned user must remain an active maintenance technician or manager in this organization." } } as const;
+        const capacity = await validateTechnicianCapacity({
+          organizationId: req.auth!.organizationId, userId: input.assignedTechnicianId, plantId: input.plantId,
+          startAt: input.scheduledWorkStartAt, endAt: input.scheduledWorkEndAt, effortMinutes: input.estimatedEffortMinutes,
+          requiredSkills: input.requiredSkills, session
+        });
+        if (!capacity.ok) return { capacityConflict: capacity } as const;
+      }
       // Recheck downtime and production reservations in the same transaction as
       // the write. The tenant audit-ledger head provides a shared write-conflict
       // point across scheduling and maintenance mutations.
@@ -120,13 +134,17 @@ maintenanceRouter.post("/", requireRoles(...managers), async (req, res, next) =>
         actorUserId: req.auth!.userId, type: "work_order.created", toStatus: created.status,
         details: {
           workOrderNumber: created.workOrderNumber, type: created.type, priority: created.priority,
+          ...(created.scheduledWorkStartAt ? { scheduledWorkStartAt: created.scheduledWorkStartAt.toISOString() } : {}),
+          ...(created.scheduledWorkEndAt ? { scheduledWorkEndAt: created.scheduledWorkEndAt.toISOString() } : {}),
+          ...(created.estimatedEffortMinutes !== undefined ? { estimatedEffortMinutes: created.estimatedEffortMinutes } : {}),
+          requiredSkills: created.requiredSkills.join(","),
           ...(created.plannedDowntimeStartAt ? { plannedDowntimeStartAt: created.plannedDowntimeStartAt.toISOString() } : {}),
           ...(created.plannedDowntimeEndAt ? { plannedDowntimeEndAt: created.plannedDowntimeEndAt.toISOString() } : {})
         }
       }], { session });
       if (input.assignedTechnicianId) await MaintenanceEvent.create([{
         organizationId: req.auth!.organizationId, workOrderId: created._id, assetId: created.assetId,
-        actorUserId: req.auth!.userId, type: "work_order.assigned", details: { assignedTechnicianId: input.assignedTechnicianId }
+        actorUserId: req.auth!.userId, type: "work_order.assigned", details: { assignedTechnicianId: input.assignedTechnicianId, estimatedEffortMinutes: created.estimatedEffortMinutes, requiredSkills: created.requiredSkills }
       }], { session });
       await appendAuditEntry({
         organizationId: req.auth!.organizationId, actorUserId: req.auth!.userId,
@@ -134,6 +152,10 @@ maintenanceRouter.post("/", requireRoles(...managers), async (req, res, next) =>
         resourceId: String(created._id), requestId: req.requestId,
         metadata: {
           assetId: String(created.assetId), type: created.type, priority: created.priority,
+          ...(created.scheduledWorkStartAt ? { scheduledWorkStartAt: created.scheduledWorkStartAt.toISOString() } : {}),
+          ...(created.scheduledWorkEndAt ? { scheduledWorkEndAt: created.scheduledWorkEndAt.toISOString() } : {}),
+          ...(created.estimatedEffortMinutes !== undefined ? { estimatedEffortMinutes: created.estimatedEffortMinutes } : {}),
+          requiredSkills: created.requiredSkills.join(","),
           ...(created.plannedDowntimeStartAt ? { plannedDowntimeStartAt: created.plannedDowntimeStartAt.toISOString() } : {}),
           ...(created.plannedDowntimeEndAt ? { plannedDowntimeEndAt: created.plannedDowntimeEndAt.toISOString() } : {})
         }
@@ -141,6 +163,7 @@ maintenanceRouter.post("/", requireRoles(...managers), async (req, res, next) =>
       return { workOrder: created } as const;
     });
     if ("conflict" in result) { res.status(409).json({ success: false, error: result.conflict }); return; }
+    if ("capacityConflict" in result) { res.status(409).json({ success: false, error: result.capacityConflict }); return; }
     res.status(201).json({ success: true, data: { workOrder: result.workOrder } });
   } catch (error) { next(error); }
 });
@@ -159,13 +182,42 @@ maintenanceRouter.patch("/:workOrderId/assign", requireRoles(...managers), async
   try {
     const workOrderId = typeof req.params.workOrderId === "string" ? req.params.workOrderId : "";
     const { assignedTechnicianId } = assignMaintenanceSchema.parse(req.body);
-    if (!await activeTechnician(assignedTechnicianId, req.auth!.organizationId)) { res.status(400).json({ success: false, error: { code: "TECHNICIAN_NOT_ELIGIBLE", message: "Assigned user must be an active maintenance technician or manager in this organization." } }); return; }
-    const workOrder = await MaintenanceWorkOrder.findOne({ _id: workOrderId, organizationId: req.auth!.organizationId });
-    if (!workOrder) { res.status(404).json({ success: false, error: { code: "WORK_ORDER_NOT_FOUND", message: "The work order was not found in this organization." } }); return; }
-    if (!["requested", "assigned"].includes(workOrder.status)) { res.status(409).json({ success: false, error: { code: "ASSIGNMENT_LOCKED", message: "Assignments can only change before work starts." } }); return; }
-    workOrder.assignedTechnicianId = new Types.ObjectId(assignedTechnicianId); workOrder.assignedAt = new Date(); workOrder.status = "assigned"; await workOrder.save();
-    await MaintenanceEvent.create({ organizationId: req.auth!.organizationId, workOrderId: workOrder._id, assetId: workOrder.assetId, actorUserId: req.auth!.userId, type: "work_order.assigned", details: { assignedTechnicianId } });
-    res.json({ success: true, data: { workOrder } });
+    const result = await withMongoTransaction(async session => {
+      const workOrder = await MaintenanceWorkOrder.findOne({ _id: workOrderId, organizationId: req.auth!.organizationId }).session(session);
+      if (!workOrder) return { notFound: true } as const;
+      if (!["requested", "assigned"].includes(workOrder.status)) return { conflict: { code: "ASSIGNMENT_LOCKED", message: "Assignments can only change before work starts." } } as const;
+      if (!workOrder.scheduledWorkStartAt || !workOrder.scheduledWorkEndAt || workOrder.estimatedEffortMinutes == null) {
+        return { conflict: { code: "WORK_WINDOW_REQUIRED", message: "Add a scheduled work window and estimated effort before assigning a technician." } } as const;
+      }
+      const member = await Membership.findOne({ userId: assignedTechnicianId, organizationId: req.auth!.organizationId, status: "active", role: { $in: ["maintenance_technician", "maintenance_manager"] } }).session(session).select("_id").lean();
+      if (!member) return { conflict: { code: "TECHNICIAN_NOT_ELIGIBLE", message: "Assigned user must be an active maintenance technician or manager in this organization." } } as const;
+      const capacity = await validateTechnicianCapacity({
+        organizationId: req.auth!.organizationId, userId: assignedTechnicianId, plantId: workOrder.plantId,
+        startAt: workOrder.scheduledWorkStartAt, endAt: workOrder.scheduledWorkEndAt,
+        effortMinutes: workOrder.estimatedEffortMinutes, requiredSkills: workOrder.requiredSkills,
+        excludeWorkOrderId: workOrder._id, session
+      });
+      if (!capacity.ok) return { conflict: capacity } as const;
+      workOrder.assignedTechnicianId = new Types.ObjectId(assignedTechnicianId);
+      workOrder.assignedAt = new Date();
+      workOrder.status = "assigned";
+      await workOrder.save({ session });
+      await MaintenanceEvent.create([{
+        organizationId: req.auth!.organizationId, workOrderId: workOrder._id, assetId: workOrder.assetId,
+        actorUserId: req.auth!.userId, type: "work_order.assigned",
+        details: { assignedTechnicianId, scheduledWorkStartAt: workOrder.scheduledWorkStartAt.toISOString(), scheduledWorkEndAt: workOrder.scheduledWorkEndAt.toISOString(), estimatedEffortMinutes: workOrder.estimatedEffortMinutes }
+      }], { session });
+      await appendAuditEntry({
+        organizationId: req.auth!.organizationId, actorUserId: req.auth!.userId,
+        action: "maintenance_work_order.assigned", resourceType: "maintenance_work_order",
+        resourceId: String(workOrder._id), requestId: req.requestId,
+        metadata: { assignedTechnicianId, estimatedEffortMinutes: workOrder.estimatedEffortMinutes }
+      }, session);
+      return { workOrder } as const;
+    });
+    if ("notFound" in result) { res.status(404).json({ success: false, error: { code: "WORK_ORDER_NOT_FOUND", message: "The work order was not found in this organization." } }); return; }
+    if ("conflict" in result) { res.status(409).json({ success: false, error: result.conflict }); return; }
+    res.json({ success: true, data: { workOrder: result.workOrder } });
   } catch (error) { next(error); }
 });
 
