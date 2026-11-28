@@ -90,6 +90,11 @@ maintenanceRouter.post("/", requireRoles(...managers), async (req, res, next) =>
     }
     const result = await withMongoTransaction(async session => {
       if (input.assignedTechnicianId && input.scheduledWorkStartAt && input.scheduledWorkEndAt && input.estimatedEffortMinutes !== undefined) {
+        const eligibleMember = await Membership.findOne({
+          userId: input.assignedTechnicianId, organizationId: req.auth!.organizationId,
+          status: "active", role: { $in: ["maintenance_technician", "maintenance_manager"] }
+        }).session(session).select("_id").lean();
+        if (!eligibleMember) return { capacityConflict: { code: "TECHNICIAN_NOT_ELIGIBLE", message: "Assigned user must remain an active maintenance technician or manager in this organization." } } as const;
         const capacity = await validateTechnicianCapacity({
           organizationId: req.auth!.organizationId, userId: input.assignedTechnicianId, plantId: input.plantId,
           startAt: input.scheduledWorkStartAt, endAt: input.scheduledWorkEndAt, effortMinutes: input.estimatedEffortMinutes,
