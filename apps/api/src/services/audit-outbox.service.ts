@@ -45,6 +45,7 @@ export async function claimAuditOutboxMessage(organizationId: string, now = new 
     { new: true, sort: { sequence: 1 } }
   ).lean();
   if (!message) return null;
+  if (!message.payload) throw new Error("Audit outbox message is missing its immutable payload.");
   const envelope: AuditOutboxMessage = {
     organizationId: String(message.organizationId),
     eventId: message.eventId,
