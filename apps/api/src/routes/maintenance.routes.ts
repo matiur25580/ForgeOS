@@ -134,13 +134,17 @@ maintenanceRouter.post("/", requireRoles(...managers), async (req, res, next) =>
         actorUserId: req.auth!.userId, type: "work_order.created", toStatus: created.status,
         details: {
           workOrderNumber: created.workOrderNumber, type: created.type, priority: created.priority,
+          ...(created.scheduledWorkStartAt ? { scheduledWorkStartAt: created.scheduledWorkStartAt.toISOString() } : {}),
+          ...(created.scheduledWorkEndAt ? { scheduledWorkEndAt: created.scheduledWorkEndAt.toISOString() } : {}),
+          ...(created.estimatedEffortMinutes !== undefined ? { estimatedEffortMinutes: created.estimatedEffortMinutes } : {}),
+          requiredSkills: created.requiredSkills,
           ...(created.plannedDowntimeStartAt ? { plannedDowntimeStartAt: created.plannedDowntimeStartAt.toISOString() } : {}),
           ...(created.plannedDowntimeEndAt ? { plannedDowntimeEndAt: created.plannedDowntimeEndAt.toISOString() } : {})
         }
       }], { session });
       if (input.assignedTechnicianId) await MaintenanceEvent.create([{
         organizationId: req.auth!.organizationId, workOrderId: created._id, assetId: created.assetId,
-        actorUserId: req.auth!.userId, type: "work_order.assigned", details: { assignedTechnicianId: input.assignedTechnicianId }
+        actorUserId: req.auth!.userId, type: "work_order.assigned", details: { assignedTechnicianId: input.assignedTechnicianId, estimatedEffortMinutes: created.estimatedEffortMinutes, requiredSkills: created.requiredSkills }
       }], { session });
       await appendAuditEntry({
         organizationId: req.auth!.organizationId, actorUserId: req.auth!.userId,
@@ -148,6 +152,10 @@ maintenanceRouter.post("/", requireRoles(...managers), async (req, res, next) =>
         resourceId: String(created._id), requestId: req.requestId,
         metadata: {
           assetId: String(created.assetId), type: created.type, priority: created.priority,
+          ...(created.scheduledWorkStartAt ? { scheduledWorkStartAt: created.scheduledWorkStartAt.toISOString() } : {}),
+          ...(created.scheduledWorkEndAt ? { scheduledWorkEndAt: created.scheduledWorkEndAt.toISOString() } : {}),
+          ...(created.estimatedEffortMinutes !== undefined ? { estimatedEffortMinutes: created.estimatedEffortMinutes } : {}),
+          requiredSkills: created.requiredSkills,
           ...(created.plannedDowntimeStartAt ? { plannedDowntimeStartAt: created.plannedDowntimeStartAt.toISOString() } : {}),
           ...(created.plannedDowntimeEndAt ? { plannedDowntimeEndAt: created.plannedDowntimeEndAt.toISOString() } : {})
         }
