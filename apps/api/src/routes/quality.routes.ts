@@ -118,7 +118,7 @@ qualityRouter.patch("/inspections/:inspectionId/complete", requireRoles(...inspe
         inspectionId: inspection._id, productionOrderId: inspection.productionOrderId,
         assetId: inspection.assetId, ncNumber: `${inspection.inspectionNumber}-${result.checkCode}`.slice(0, 40),
         checkCode: result.checkCode, description: result.note || `Failed inspection check: ${check?.name ?? result.checkCode}`,
-        severity: "major", quantityAffected: inspection.sampleSize, raisedBy: req.auth!.userId
+        severity: "major", raisedBy: req.auth!.userId
       });
       nonConformances.push(nc);
     }
