@@ -6,6 +6,7 @@ import { Asset } from "../models/asset.model.js";
 import { AssetEvent } from "../models/asset-event.model.js";
 import { MaintenanceEvent } from "../models/maintenance-event.model.js";
 import { MaintenanceWorkOrder } from "../models/maintenance-work-order.model.js";
+import { ProductionSchedule } from "../models/production-schedule.model.js";
 import { Membership } from "../models/membership.model.js";
 import { Plant } from "../models/plant.model.js";
 import { User } from "../models/user.model.js";
@@ -64,6 +65,25 @@ maintenanceRouter.post("/", requireRoles(...managers), async (req, res, next) =>
     if (!plant || !asset) { res.status(404).json({ success: false, error: { code: "PLANT_OR_ASSET_NOT_FOUND", message: "The plant and asset must both belong to this organization." } }); return; }
     if (["decommissioned", "commissioning"].includes(asset.status)) { res.status(409).json({ success: false, error: { code: "ASSET_NOT_MAINTAINABLE", message: "The asset is not in a maintainable lifecycle state." } }); return; }
     if (input.assignedTechnicianId && !await activeTechnician(input.assignedTechnicianId, req.auth!.organizationId)) { res.status(400).json({ success: false, error: { code: "TECHNICIAN_NOT_ELIGIBLE", message: "Assigned user must be an active maintenance technician or manager in this organization." } }); return; }
+    if (input.plannedDowntimeStartAt && input.plannedDowntimeEndAt) {
+      const [maintenanceConflict, productionConflict] = await Promise.all([
+        MaintenanceWorkOrder.findOne({
+          organizationId: req.auth!.organizationId, assetId: input.assetId,
+          status: { $in: ["requested", "assigned", "in_progress", "on_hold"] },
+          $or: [
+            { plannedDowntimeStartAt: { $lt: input.plannedDowntimeEndAt }, plannedDowntimeEndAt: { $gt: input.plannedDowntimeStartAt } },
+            { downtimeIntervals: { $elemMatch: { startedAt: { $lt: input.plannedDowntimeEndAt }, endedAt: { $exists: false } } } }
+          ]
+        }).select("workOrderNumber").lean(),
+        ProductionSchedule.findOne({
+          organizationId: req.auth!.organizationId, plantId: input.plantId, assetId: input.assetId,
+          status: { $in: ["planned", "published"] },
+          scheduledStartAt: { $lt: input.plannedDowntimeEndAt }, scheduledEndAt: { $gt: input.plannedDowntimeStartAt }
+        }).select("productionOrderId").populate("productionOrderId", "orderNumber").lean()
+      ]);
+      if (maintenanceConflict) { res.status(409).json({ success: false, error: { code: "MAINTENANCE_WINDOW_CONFLICT", message: "Another active maintenance work order already reserves this asset during the requested downtime window.", conflictingWorkOrder: maintenanceConflict.workOrderNumber } }); return; }
+      if (productionConflict) { res.status(409).json({ success: false, error: { code: "PRODUCTION_SCHEDULE_CONFLICT", message: "An active production schedule already reserves this asset during the requested downtime window.", conflictingOrder: (productionConflict.productionOrderId as unknown as { orderNumber?: string })?.orderNumber } }); return; }
+    }
     const workOrder = await MaintenanceWorkOrder.create({
       ...input, organizationId: req.auth!.organizationId, requestedBy: req.auth!.userId,
       ...(input.assignedTechnicianId ? { status: "assigned", assignedAt: new Date() } : {})
