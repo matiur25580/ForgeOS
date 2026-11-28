@@ -10,6 +10,7 @@ import { appendAuditEntry, withMongoTransaction } from "../services/audit-ledger
 import {
   createMaterialSchema,
   inventoryLotListSchema,
+  inventoryLotStatusSchema,
   inventoryMovementListSchema,
   inventoryTransactionSchema,
   materialListSchema,
@@ -152,6 +153,7 @@ inventoryRouter.post("/receipts", requireRoles(...stockManagers), async (req, re
 inventoryRouter.post("/lots/:lotId/transactions", requireRoles(...stockOperators), async (req, res, next) => {
   try {
     const input = inventoryTransactionSchema.parse(req.body);
+    if (input.type === "adjustment" && !materialManagers.includes(req.auth!.role)) { res.status(403).json({ success: false, error: { code: "INSUFFICIENT_PERMISSIONS", message: "Only owners, admins and plant managers may adjust stock." } }); return; }
     const result = await withMongoTransaction(async session => {
       const lot = await InventoryLot.findOne({ _id: req.params.lotId, organizationId: req.auth!.organizationId }).session(session);
       if (!lot) return { kind: "not_found" as const };
@@ -221,10 +223,32 @@ inventoryRouter.get("/movements", async (req, res, next) => {
 inventoryRouter.get("/summary", async (req, res, next) => {
   try {
     const rows = await InventoryLot.aggregate([
-      { $match: { organizationId: new Types.ObjectId(req.auth!.organizationId) } },
+      { $match: { organizationId: new Types.ObjectId(req.auth!.organizationId), status: { $ne: "blocked" }, $or: [{ expiryDate: null }, { expiryDate: { $gt: new Date() } }] } },
       { $group: { _id: "$materialId", onHand: { $sum: "$onHandQuantity" }, lotCount: { $sum: 1 } } },
       { $project: { _id: 0, materialId: "$_id", onHand: 1, lotCount: 1 } }
     ]);
     res.json({ success: true, data: { inventory: rows } });
+  } catch (error) { next(error); }
+});
+
+inventoryRouter.patch("/lots/:lotId/status", requireRoles(...stockManagers), async (req, res, next) => {
+  try {
+    const { status } = inventoryLotStatusSchema.parse(req.body);
+    const result = await withMongoTransaction(async session => {
+      const lot = await InventoryLot.findOne({ _id: req.params.lotId, organizationId: req.auth!.organizationId }).session(session);
+      if (!lot) return { kind: "not_found" as const };
+      if (status === "active" && lot.expiryDate && lot.expiryDate.getTime() < Date.now()) return { kind: "expired" as const };
+      lot.status = status === "active" && lot.onHandQuantity === 0 ? "depleted" : status;
+      await lot.save({ session });
+      await appendAuditEntry({
+        organizationId: req.auth!.organizationId, actorUserId: req.auth!.userId,
+        action: "inventory_lot.status_changed", resourceType: "inventory_lot", resourceId: String(lot._id),
+        requestId: req.requestId, metadata: { status: lot.status, onHandQuantity: lot.onHandQuantity }
+      }, session);
+      return { kind: "success" as const, lot };
+    });
+    if (result.kind === "not_found") { res.status(404).json({ success: false, error: { code: "INVENTORY_LOT_NOT_FOUND", message: "The inventory lot was not found in this organization." } }); return; }
+    if (result.kind === "expired") { res.status(409).json({ success: false, error: { code: "EXPIRED_INVENTORY_LOT", message: "An expired lot cannot be reactivated." } }); return; }
+    res.json({ success: true, data: { lot: result.lot } });
   } catch (error) { next(error); }
 });
