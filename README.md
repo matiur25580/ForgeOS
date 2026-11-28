@@ -4,7 +4,7 @@
 
 ForgeOS is a multi-tenant manufacturing operations platform designed to help industrial teams coordinate production execution, machine availability, maintenance, quality inspections, and operational performance from a single system.
 
-> Project status: Milestones 1–9 merged. Production lifecycle controls, structured request logs, draining-aware health checks and container hardening are in place; advanced audit integrity and performance work is in progress.
+> Project status: Milestones 1–10 merged; Milestone 11 is in review. Production lifecycle controls, tenant audit integrity, signed checkpoint exports and transactional audit event delivery primitives are implemented on the feature branch; external anchor/provider activation remains an operator integration task.
 
 ## Product vision
 
@@ -61,7 +61,8 @@ Manufacturing teams often manage production schedules, machine downtime, mainten
 | 7. Operations intelligence | Production throughput, downtime, quality yield and inspection dashboards — merged; full OEE awaits planned-time and ideal-cycle standards |
 | 8. Enterprise hardening | Request correlation, API security regression tests, CodeQL and Dependabot — merged |
 | 9. Production readiness | Graceful shutdown, structured request logs, draining-aware health checks, container hardening, backup/restore helpers and operational runbook — merged; production infrastructure and recovery drills remain operator gates |
-| 10. Audit integrity & performance | Tenant-scoped hash-chained audit ledger, transaction-coupled critical workflow events, integrity verification API, query-oriented compound indexes and performance runbook — implementation in review |
+| 10. Audit integrity & performance | Tenant-scoped hash-chained audit ledger, transaction-coupled critical workflow events, integrity verification API, query-oriented compound indexes and performance runbook — merged |
+| 11. Enterprise integration & external audit anchoring | Transactional tenant-scoped audit outbox, leased/retryable delivery worker contract, HMAC-signed checkpoint export and verification API — implementation in review; external provider activation remains an operator task |
 
 ## Local development
 
