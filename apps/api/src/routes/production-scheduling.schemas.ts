@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { PRODUCTION_SCHEDULE_STATUSES } from "../models/production-schedule.model.js";
 
-const objectId = z.string().regex(/^[a-f\\d]{24}$/i);
+const objectId = z.string().regex(/^[a-f\d]{24}$/i);
 const resource = z.object({
   resourceType: z.enum(["asset", "work_cell"]),
   assetId: objectId.optional(),
