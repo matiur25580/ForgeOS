@@ -66,9 +66,12 @@ maintenanceRouter.post("/", requireRoles(...managers), async (req, res, next) =>
     if (["decommissioned", "commissioning"].includes(asset.status)) { res.status(409).json({ success: false, error: { code: "ASSET_NOT_MAINTAINABLE", message: "The asset is not in a maintainable lifecycle state." } }); return; }
     if (input.assignedTechnicianId && !await activeTechnician(input.assignedTechnicianId, req.auth!.organizationId)) { res.status(400).json({ success: false, error: { code: "TECHNICIAN_NOT_ELIGIBLE", message: "Assigned user must be an active maintenance technician or manager in this organization." } }); return; }
     if (input.plannedDowntimeStartAt && input.plannedDowntimeEndAt) {
+      const organizationId = new Types.ObjectId(req.auth!.organizationId);
+      const plantId = new Types.ObjectId(input.plantId);
+      const assetId = new Types.ObjectId(input.assetId);
       const [maintenanceConflict, productionConflict] = await Promise.all([
         MaintenanceWorkOrder.findOne({
-          organizationId: req.auth!.organizationId, assetId: input.assetId,
+          organizationId, assetId,
           status: { $in: ["requested", "assigned", "in_progress", "on_hold"] },
           $or: [
             { plannedDowntimeStartAt: { $lt: input.plannedDowntimeEndAt }, plannedDowntimeEndAt: { $gt: input.plannedDowntimeStartAt } },
@@ -76,7 +79,7 @@ maintenanceRouter.post("/", requireRoles(...managers), async (req, res, next) =>
           ]
         }).select("workOrderNumber").lean(),
         ProductionSchedule.findOne({
-          organizationId: req.auth!.organizationId, plantId: input.plantId, assetId: input.assetId,
+          organizationId, plantId, assetId,
           status: { $in: ["planned", "published"] },
           scheduledStartAt: { $lt: input.plannedDowntimeEndAt }, scheduledEndAt: { $gt: input.plannedDowntimeStartAt }
         }).select("productionOrderId").populate("productionOrderId", "orderNumber").lean()
