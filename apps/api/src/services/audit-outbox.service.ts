@@ -45,7 +45,22 @@ export async function claimAuditOutboxMessage(organizationId: string, now = new 
     { new: true, sort: { sequence: 1 } }
   ).lean();
   if (!message) return null;
-  return { message: { ...message, organizationId: String(message.organizationId) } as unknown as AuditOutboxMessage, leaseToken, attempts: message.attempts };
+  const envelope: AuditOutboxMessage = {
+    organizationId: String(message.organizationId),
+    eventId: message.eventId,
+    eventType: message.eventType,
+    schemaVersion: message.schemaVersion,
+    sequence: message.sequence,
+    payload: {
+      auditHash: message.payload.auditHash,
+      action: message.payload.action,
+      resourceType: message.payload.resourceType,
+      resourceId: message.payload.resourceId,
+      actorUserId: message.payload.actorUserId,
+      occurredAt: message.payload.occurredAt
+    }
+  };
+  return { message: envelope, outboxId: String(message._id), leaseToken, attempts: message.attempts };
 }
 
 export async function deliverAuditOutboxBatch(
@@ -62,12 +77,12 @@ export async function deliverAuditOutboxBatch(
     if (!item) break;
     claimed += 1;
     try {
-      const receipt = await publisher.publish(item.message);
+      const receipt = await publisher.publish(item.message);\n      const receiptId = receipt && typeof receipt === "object" ? receipt.receiptId : undefined;
       await AuditOutbox.updateOne(
-        { _id: (item.message as unknown as { _id?: string })._id, organizationId, status: "in_flight", leaseToken: item.leaseToken },
-        { $set: { status: "delivered", deliveredAt: new Date(), receiptId: receipt?.receiptId, leaseUntil: null, leaseToken: null, lastErrorCode: null } }
+        { _id: item.outboxId, organizationId, status: "in_flight", leaseToken: item.leaseToken },
+        { $set: { status: "delivered", deliveredAt: new Date(), receiptId, leaseUntil: null, leaseToken: null, lastErrorCode: null } }
       );
-      delivered += 1;
+      if (acknowledgement.modifiedCount === 1) delivered += 1;\n      else deferred += 1;
     } catch (error) {
       const exhausted = item.attempts >= MAX_AUDIT_DELIVERY_ATTEMPTS;
       const errorCode = error instanceof Error ? error.name.slice(0, 80) : "PublisherError";
