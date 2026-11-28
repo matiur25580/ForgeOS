@@ -4,7 +4,7 @@
 
 ForgeOS is a multi-tenant manufacturing operations platform designed to help industrial teams coordinate production execution, machine availability, maintenance, quality inspections, and operational performance from a single system.
 
-> Project status: Milestones 1–7 merged; operations intelligence delivers explainable production throughput, recorded downtime and quality reporting. Full OEE awaits planned production-time calendars and ideal cycle-time standards.
+> Project status: Milestones 1–7 merged; Milestone 8 enterprise hardening is in review. The API includes request correlation, response cache controls, HTTP security regression tests, CodeQL and Dependabot automation. Production hardening gates remain documented.
 
 ## Product vision
 
@@ -58,7 +58,7 @@ Manufacturing teams often manage production schedules, machine downtime, mainten
 | 5. Maintenance operations | Preventive/corrective work orders, technician assignment, explicit downtime intervals and asset maintenance history — merged |
 | 6. Quality management | Versioned inspection plans, quality inspections, non-conformance, disposition, corrective actions — merged |
 | 7. Operations intelligence | Production throughput, downtime, quality yield and inspection dashboards — merged; full OEE awaits planned-time and ideal-cycle standards |
-| 8. Enterprise hardening | Integration boundaries, audit verification, performance and security tests |
+| 8. Enterprise hardening | Request correlation, API security regression tests, CodeQL and Dependabot — implementation in review; production audit, integration and operational hardening gates remain |
 
 ## Local development
 
@@ -74,7 +74,7 @@ Copy `.env.example` to `.env`, then run `docker compose up --build` to start Mon
 - Authenticated React workspace, current organization context and owner/admin team access panel.
 - MongoDB replica-set transactions for registration and refresh rotation.
 
-See [Identity and tenancy documentation](docs/IDENTITY-AND-TENANCY.md), [Plant and asset registry](docs/PLANT-AND-ASSET-REGISTRY.md), [Production execution](docs/PRODUCTION-EXECUTION.md), [Maintenance operations](docs/MAINTENANCE-OPERATIONS.md), [Quality management](docs/QUALITY-MANAGEMENT.md), and [Operations intelligence](docs/OPERATIONS-INTELLIGENCE.md).
+See [Enterprise hardening](docs/ENTERPRISE-HARDENING.md), [Security policy](SECURITY.md), [Identity and tenancy documentation](docs/IDENTITY-AND-TENANCY.md), [Plant and asset registry](docs/PLANT-AND-ASSET-REGISTRY.md), [Production execution](docs/PRODUCTION-EXECUTION.md), [Maintenance operations](docs/MAINTENANCE-OPERATIONS.md), [Quality management](docs/QUALITY-MANAGEMENT.md), and [Operations intelligence](docs/OPERATIONS-INTELLIGENCE.md).
 
 ## Security disclosure
 
