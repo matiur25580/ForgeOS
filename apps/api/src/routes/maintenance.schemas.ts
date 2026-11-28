@@ -13,8 +13,15 @@ export const createMaintenanceWorkOrderSchema = z.object({
   type: z.enum(MAINTENANCE_TYPES),
   priority: z.enum(MAINTENANCE_PRIORITIES).default("normal"),
   assignedTechnicianId: objectId.optional(),
-  dueAt: z.coerce.date().optional()
-}).strict();
+  dueAt: z.coerce.date().optional(),
+  plannedDowntimeStartAt: z.coerce.date().optional(),
+  plannedDowntimeEndAt: z.coerce.date().optional()
+}).strict().superRefine((value, context) => {
+  const hasStart = value.plannedDowntimeStartAt !== undefined;
+  const hasEnd = value.plannedDowntimeEndAt !== undefined;
+  if (hasStart !== hasEnd) context.addIssue({ code: "custom", path: [hasStart ? "plannedDowntimeEndAt" : "plannedDowntimeStartAt"], message: "Provide both planned downtime start and end timestamps." });
+  if (hasStart && hasEnd && value.plannedDowntimeStartAt! >= value.plannedDowntimeEndAt!) context.addIssue({ code: "custom", path: ["plannedDowntimeEndAt"], message: "Planned downtime end must be later than its start." });
+});
 
 export const maintenanceListSchema = z.object({
   q: z.string().trim().max(120).optional(),
