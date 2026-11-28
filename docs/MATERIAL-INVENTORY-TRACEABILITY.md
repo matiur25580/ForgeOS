@@ -26,8 +26,10 @@ Adds a tenant-scoped material master and plant-level inventory lots so productio
 - PATCH /api/v1/materials/:materialId
 - GET /api/v1/inventory/lots
 - POST /api/v1/inventory/receipts
-- PATCH /api/v1/inventory/lots/:lotId/status\n- POST /api/v1/inventory/lots/:lotId/transactions
-- GET /api/v1/inventory/movements\n- GET /api/v1/inventory/summary (usable stock excludes blocked and expired lots)
+- PATCH /api/v1/inventory/lots/:lotId/status
+- POST /api/v1/inventory/lots/:lotId/transactions
+- GET /api/v1/inventory/movements
+- GET /api/v1/inventory/summary (usable stock excludes blocked and expired lots)
 
 ## Operational notes and limitations
 - MongoDB transactions require a replica set or sharded deployment.
