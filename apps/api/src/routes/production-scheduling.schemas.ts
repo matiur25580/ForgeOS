@@ -6,10 +6,7 @@ const resource = z.object({
   resourceType: z.enum(["asset", "work_cell"]),
   assetId: objectId.optional(),
   workCellCode: z.string().trim().min(2).max(32).regex(/^[A-Za-z0-9][A-Za-z0-9_-]*$/).transform(value => value.toUpperCase()).optional()
-}).strict().superRefine((value, context) => {
-  if (value.resourceType === "asset" && (!value.assetId || value.workCellCode)) context.addIssue({ code: "custom", path: ["assetId"], message: "An asset resource requires only assetId." });
-  if (value.resourceType === "work_cell" && (!value.workCellCode || value.assetId)) context.addIssue({ code: "custom", path: ["workCellCode"], message: "A work-cell resource requires only workCellCode." });
-});
+}).strict();
 
 export const createProductionScheduleSchema = z.object({
   plantId: objectId,
