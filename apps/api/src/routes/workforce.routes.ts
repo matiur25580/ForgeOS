@@ -105,8 +105,21 @@ workforceRouter.get("/:userId/capacity", requireRoles(...managers), async (req, 
       scheduledWorkStartAt: { $lt: to }, scheduledWorkEndAt: { $gt: from }
     }).select("workOrderNumber title status scheduledWorkStartAt scheduledWorkEndAt estimatedEffortMinutes requiredSkills").sort({ scheduledWorkStartAt: 1 }).lean();
     const scheduledMinutes = workOrders.reduce((sum, order) => sum + (order.estimatedEffortMinutes ?? 0), 0);
-    const weeks = (to.getTime() - from.getTime()) / (7 * 24 * 60 * 60 * 1000);
-    const availableCapacityMinutes = Math.floor(profile.weeklyCapacityMinutes * weeks);
+    const weekMilliseconds = 7 * 24 * 60 * 60 * 1000;
+    let availableCapacity = 0;
+    let capacityCursor = new Date(from);
+    while (capacityCursor < to) {
+      const weekStart = new Date(capacityCursor);
+      const day = (weekStart.getUTCDay() + 6) % 7;
+      weekStart.setUTCHours(0, 0, 0, 0);
+      weekStart.setUTCDate(weekStart.getUTCDate() - day);
+      const weekEnd = new Date(weekStart);
+      weekEnd.setUTCDate(weekEnd.getUTCDate() + 7);
+      const segmentEnd = new Date(Math.min(to.getTime(), weekEnd.getTime()));
+      availableCapacity += profile.weeklyCapacityMinutes * (segmentEnd.getTime() - capacityCursor.getTime()) / weekMilliseconds;
+      capacityCursor = segmentEnd;
+    }
+    const availableCapacityMinutes = Math.floor(availableCapacity);
     const overlaps: Array<{ first: string; second: string }> = [];
     for (let firstIndex = 0; firstIndex < workOrders.length; firstIndex += 1) {
       const first = workOrders[firstIndex]!;
