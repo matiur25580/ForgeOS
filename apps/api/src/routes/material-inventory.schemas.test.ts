@@ -22,6 +22,7 @@ test("material schema normalizes codes and validates measurable stock units", ()
   const result = createMaterialSchema.parse(validMaterial);
   assert.equal(result.materialCode, "RESIN-001");
   assert.equal(result.unitOfMeasure, "kg");
+  assert.equal(createMaterialSchema.parse({ ...validMaterial, reorderPoint: 1.001 }).reorderPoint, 1.001);
 });
 
 test("material writes reject client-controlled tenant and lifecycle fields", () => {
@@ -38,6 +39,7 @@ test("material update requires at least one allowed field", () => {
 test("inventory receipt requires a positive quantity and valid references", () => {
   const receipt = { plantId: "507f1f77bcf86cd799439011", materialId: "507f1f77bcf86cd799439012", lotCode: "lot-001", quantity: 120.5 };
   assert.equal(receiveInventorySchema.parse(receipt).lotCode, "LOT-001");
+  assert.equal(receiveInventorySchema.parse({ ...receipt, quantity: 1.001 }).quantity, 1.001);
   assert.throws(() => receiveInventorySchema.parse({ ...receipt, quantity: 0 }));
   assert.throws(() => receiveInventorySchema.parse({ ...receipt, organizationId: "507f1f77bcf86cd799439011" }));
   assert.throws(() => receiveInventorySchema.parse({ ...receipt, quantity: 1.0001 }));
