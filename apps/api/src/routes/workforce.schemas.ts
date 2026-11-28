@@ -1,6 +1,6 @@
 import { z } from "zod";
 
-const objectId = z.string().regex(/^[a-f\\d]{24}$/i);
+const objectId = z.string().regex(/^[a-f\d]{24}$/i);
 const skill = z.string().trim().min(2).max(40).regex(/^[A-Za-z0-9][A-Za-z0-9_ -]*$/).transform(value => value.toLowerCase().replaceAll(" ", "_"));
 
 export const workforceListSchema = z.object({
