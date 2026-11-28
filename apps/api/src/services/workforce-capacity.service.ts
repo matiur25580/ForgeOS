@@ -38,7 +38,7 @@ export async function validateTechnicianCapacity(input: TechnicianCapacityInput)
   const day = (weekStart.getUTCDay() + 6) % 7;
   weekStart.setUTCHours(0, 0, 0, 0);
   weekStart.setUTCDate(weekStart.getUTCDate() - day);
-  const weekEnd = new Date(weekStart);
+  const weekEnd = new Date(weekStart.getTime());
   weekEnd.setUTCDate(weekEnd.getUTCDate() + 7);
   if (input.endAt > weekEnd) {
     return { ok: false, code: "WORK_WINDOW_CROSSES_CAPACITY_WEEK", message: "A scheduled technician work window must end within the same UTC capacity week." };
