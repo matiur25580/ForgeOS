@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { PRODUCT_DISPOSITIONS } from "../models/non-conformance.model.js";
 
-const objectId = z.string().regex(/^[a-f\\d]{24}$/i);
+const objectId = z.string().regex(/^[a-f\d]{24}$/i);
 const code = (max = 40) => z.string().trim().min(2).max(max).regex(/^[A-Za-z0-9][A-Za-z0-9_-]*$/).transform(value => value.toUpperCase());
 const checkSchema = z.object({
   code: code(32), name: z.string().trim().min(2).max(140),
