@@ -26,6 +26,7 @@ export const createMaintenanceWorkOrderSchema = z.object({
   if (hasWorkStart !== hasWorkEnd) context.addIssue({ code: "custom", path: [hasWorkStart ? "scheduledWorkEndAt" : "scheduledWorkStartAt"], message: "Provide both scheduled work timestamps." });
   if (hasWorkStart && hasWorkEnd && value.scheduledWorkStartAt! >= value.scheduledWorkEndAt!) context.addIssue({ code: "custom", path: ["scheduledWorkEndAt"], message: "Scheduled work end must be later than its start." });
   if ((hasWorkStart || hasWorkEnd) !== (value.estimatedEffortMinutes !== undefined)) context.addIssue({ code: "custom", path: ["estimatedEffortMinutes"], message: "Scheduled work requires an estimated effort in minutes." });
+  if (new Set(value.requiredSkills).size !== value.requiredSkills.length) context.addIssue({ code: "custom", path: ["requiredSkills"], message: "Required skill codes must be unique." });
   if (value.assignedTechnicianId && (!hasWorkStart || !hasWorkEnd || value.estimatedEffortMinutes === undefined)) context.addIssue({ code: "custom", path: ["assignedTechnicianId"], message: "A technician assignment requires a scheduled work window and estimated effort." });
   const hasStart = value.plannedDowntimeStartAt !== undefined;
   const hasEnd = value.plannedDowntimeEndAt !== undefined;
