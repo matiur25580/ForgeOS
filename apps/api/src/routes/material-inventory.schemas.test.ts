@@ -4,6 +4,7 @@ import {
   createMaterialSchema,
   inventoryLotListSchema,
   inventoryMovementListSchema,
+  inventoryLotStatusSchema,
   inventoryTransactionSchema,
   receiveInventorySchema,
   updateMaterialSchema
@@ -39,6 +40,7 @@ test("inventory receipt requires a positive quantity and valid references", () =
   assert.equal(receiveInventorySchema.parse(receipt).lotCode, "LOT-001");
   assert.throws(() => receiveInventorySchema.parse({ ...receipt, quantity: 0 }));
   assert.throws(() => receiveInventorySchema.parse({ ...receipt, organizationId: "507f1f77bcf86cd799439011" }));
+  assert.throws(() => receiveInventorySchema.parse({ ...receipt, quantity: 1.0001 }));
 });
 
 test("inventory issue and adjustment require explicit reason and bounded positive quantity", () => {
@@ -53,4 +55,6 @@ test("inventory list queries bound pagination and validate tenant-owned filters"
   assert.equal(inventoryLotListSchema.parse({ page: "2", limit: "30" }).page, 2);
   assert.throws(() => inventoryLotListSchema.parse({ limit: "500" }));
   assert.equal(inventoryMovementListSchema.parse({ type: "issue" }).type, "issue");
+  assert.equal(inventoryLotStatusSchema.parse({ status: "blocked" }).status, "blocked");
+  assert.throws(() => inventoryLotStatusSchema.parse({ status: "depleted" }));
 });
