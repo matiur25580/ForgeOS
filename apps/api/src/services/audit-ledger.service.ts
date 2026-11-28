@@ -111,7 +111,7 @@ export function verifyAuditEntries(entries: readonly (AuditHashPayload & { hash:
   for (const entry of entries) {
     sequence += 1;
     if (entry.sequence !== sequence || entry.previousHash !== previousHash) return { valid: false, checkedEntries: sequence - 1, lastSequence: sequence - 1, expectedHash: previousHash };
-    if (calculateAuditHash(entry) !== entry.hash) return { valid: false, checkedEntries: sequence, lastSequence: sequence, expectedHash: previousHash };
+    if (calculateAuditHash(payloadFromEntry(entry)) !== entry.hash) return { valid: false, checkedEntries: sequence, lastSequence: sequence, expectedHash: previousHash };
     previousHash = entry.hash;
   }
   return { valid: true, checkedEntries: sequence, lastSequence: sequence, expectedHash: previousHash };
