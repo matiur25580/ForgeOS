@@ -67,7 +67,8 @@ Manufacturing teams often manage production schedules, machine downtime, mainten
 | 12. Event governance & integration reliability | Tenant-scoped outbox health snapshot, backlog age/expired lease/failure visibility, deterministic health evaluation and operational reliability runbook — merged |
 | 13. Material inventory & lot traceability | Tenant-scoped material master, plant-level lots, transactional receipts/issues/adjustments, append-only movement history and audit coupling — merged |
 | 14. Production planning & scheduling intelligence | Tenant-scoped work-cell/asset allocations, overlap conflict checks, schedule lifecycle, revision history and audit integration — merged |
-| 15. Maintenance-aware production scheduling | Planned asset downtime reservations, bidirectional maintenance/production conflict checks, transactional maintenance creation and audit integration — implementation in review |
+| 15. Maintenance-aware production scheduling | Planned asset downtime reservations, bidirectional maintenance/production conflict checks, transactional maintenance creation and audit integration — merged |
+| 16. Shift calendar & operating-window governance | Plant-local weekly shift windows, timezone-aware calendar administration, schedule-to-shift validation and audit history — in progress |
 
 ## Local development
 
@@ -83,7 +84,7 @@ Copy `.env.example` to `.env`, then run `docker compose up --build` to start Mon
 - Authenticated React workspace, current organization context and owner/admin team access panel.
 - MongoDB replica-set transactions for registration and refresh rotation.
 
-See [Audit integrity and performance](docs/AUDIT-INTEGRITY-PERFORMANCE.md), [Production readiness](docs/PRODUCTION-READINESS.md), [Enterprise hardening](docs/ENTERPRISE-HARDENING.md), [Security policy](SECURITY.md), [Identity and tenancy documentation](docs/IDENTITY-AND-TENANCY.md), [Plant and asset registry](docs/PLANT-AND-ASSET-REGISTRY.md), [Production execution](docs/PRODUCTION-EXECUTION.md), [Maintenance operations](docs/MAINTENANCE-OPERATIONS.md), [Quality management](docs/QUALITY-MANAGEMENT.md), [Operations intelligence](docs/OPERATIONS-INTELLIGENCE.md), and [Material inventory and lot traceability](docs/MATERIAL-INVENTORY-TRACEABILITY.md), [Production planning and scheduling](docs/PRODUCTION-PLANNING-SCHEDULING.md), and [Maintenance-aware scheduling](docs/MAINTENANCE-AWARE-SCHEDULING.md).
+See [Audit integrity and performance](docs/AUDIT-INTEGRITY-PERFORMANCE.md), [Production readiness](docs/PRODUCTION-READINESS.md), [Enterprise hardening](docs/ENTERPRISE-HARDENING.md), [Security policy](SECURITY.md), [Identity and tenancy documentation](docs/IDENTITY-AND-TENANCY.md), [Plant and asset registry](docs/PLANT-AND-ASSET-REGISTRY.md), [Production execution](docs/PRODUCTION-EXECUTION.md), [Maintenance operations](docs/MAINTENANCE-OPERATIONS.md), [Quality management](docs/QUALITY-MANAGEMENT.md), [Operations intelligence](docs/OPERATIONS-INTELLIGENCE.md), and [Material inventory and lot traceability](docs/MATERIAL-INVENTORY-TRACEABILITY.md), [Production planning and scheduling](docs/PRODUCTION-PLANNING-SCHEDULING.md), and [Maintenance-aware scheduling](docs/MAINTENANCE-AWARE-SCHEDULING.md), and [Shift calendars and operating windows](docs/SHIFT-CALENDAR-OPERATING-WINDOWS.md).
 
 ## Security disclosure
 
