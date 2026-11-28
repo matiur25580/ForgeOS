@@ -4,7 +4,7 @@
 
 ForgeOS is a multi-tenant manufacturing operations platform designed to help industrial teams coordinate production execution, machine availability, maintenance, quality inspections, and operational performance from a single system.
 
-> Project status: Milestones 1–12 merged; Milestone 13 is in review. Production lifecycle controls, tenant audit integrity, signed checkpoint exports, transactional audit event delivery, tenant-scoped outbox health visibility, and plant-level material inventory and lot traceability are implemented; external provider activation remains an operator integration task.
+> Project status: Milestones 1–13 merged; Milestone 14 production planning and scheduling is in review. Production lifecycle controls, tenant audit integrity, signed checkpoint exports, transactional audit event delivery, tenant-scoped outbox health visibility, and plant-level material inventory and lot traceability are implemented; external provider activation remains an operator integration task.
 
 ## Product vision
 
@@ -65,7 +65,8 @@ Manufacturing teams often manage production schedules, machine downtime, mainten
 | 10. Audit integrity & performance | Tenant-scoped hash-chained audit ledger, transaction-coupled critical workflow events, integrity verification API, query-oriented compound indexes and performance runbook — merged |
 | 11. Enterprise integration & external audit anchoring | Transactional tenant-scoped audit outbox, leased/retryable delivery worker contract, HMAC-signed checkpoint export and verification API — merged; external provider activation remains an operator task |
 | 12. Event governance & integration reliability | Tenant-scoped outbox health snapshot, backlog age/expired lease/failure visibility, deterministic health evaluation and operational reliability runbook — merged |
-| 13. Material inventory & lot traceability | Tenant-scoped material master, plant-level lots, transactional receipts/issues/adjustments, append-only movement history and audit coupling — implementation in review |
+| 13. Material inventory & lot traceability | Tenant-scoped material master, plant-level lots, transactional receipts/issues/adjustments, append-only movement history and audit coupling — merged |
+| 14. Production planning & scheduling intelligence | Tenant-scoped work-cell/asset allocations, overlap conflict checks, schedule lifecycle, revision history and audit integration — implementation in review |
 
 ## Local development
 
@@ -81,7 +82,7 @@ Copy `.env.example` to `.env`, then run `docker compose up --build` to start Mon
 - Authenticated React workspace, current organization context and owner/admin team access panel.
 - MongoDB replica-set transactions for registration and refresh rotation.
 
-See [Audit integrity and performance](docs/AUDIT-INTEGRITY-PERFORMANCE.md), [Production readiness](docs/PRODUCTION-READINESS.md), [Enterprise hardening](docs/ENTERPRISE-HARDENING.md), [Security policy](SECURITY.md), [Identity and tenancy documentation](docs/IDENTITY-AND-TENANCY.md), [Plant and asset registry](docs/PLANT-AND-ASSET-REGISTRY.md), [Production execution](docs/PRODUCTION-EXECUTION.md), [Maintenance operations](docs/MAINTENANCE-OPERATIONS.md), [Quality management](docs/QUALITY-MANAGEMENT.md), [Operations intelligence](docs/OPERATIONS-INTELLIGENCE.md), and [Material inventory and lot traceability](docs/MATERIAL-INVENTORY-TRACEABILITY.md).
+See [Audit integrity and performance](docs/AUDIT-INTEGRITY-PERFORMANCE.md), [Production readiness](docs/PRODUCTION-READINESS.md), [Enterprise hardening](docs/ENTERPRISE-HARDENING.md), [Security policy](SECURITY.md), [Identity and tenancy documentation](docs/IDENTITY-AND-TENANCY.md), [Plant and asset registry](docs/PLANT-AND-ASSET-REGISTRY.md), [Production execution](docs/PRODUCTION-EXECUTION.md), [Maintenance operations](docs/MAINTENANCE-OPERATIONS.md), [Quality management](docs/QUALITY-MANAGEMENT.md), [Operations intelligence](docs/OPERATIONS-INTELLIGENCE.md), and [Material inventory and lot traceability](docs/MATERIAL-INVENTORY-TRACEABILITY.md), [Production planning and scheduling](docs/PRODUCTION-PLANNING-SCHEDULING.md).
 
 ## Security disclosure
 
