@@ -4,7 +4,7 @@
 
 ForgeOS is a multi-tenant manufacturing operations platform designed to help industrial teams coordinate production execution, machine availability, maintenance, quality inspections, and operational performance from a single system.
 
-> Project status: Milestones 1–3 merged; Milestone 4 production execution implemented on the feature branch pending CI and review.
+> Project status: Milestones 1–4 merged; Milestone 5 maintenance operations implemented on the feature branch pending CI and review.
 
 ## Product vision
 
@@ -54,8 +54,8 @@ Manufacturing teams often manage production schedules, machine downtime, mainten
 | 1. Platform foundation | Monorepo, typed API, environment validation, health checks, Docker, CI |
 | 2. Enterprise identity | Authentication, organizations, membership, RBAC, tenant isolation — merged |
 | 3. Plant & asset registry | Plants, lines, work cells, machines, criticality, asset lifecycle — merged |
-| 4. Production execution | Tenant-scoped orders, SKU/routing, work-cell/shift assignment, operation lifecycle and good/scrap reporting — implemented on feature branch |
-| 5. Maintenance operations | Work orders, assignment, downtime, maintenance history |
+| 4. Production execution | Tenant-scoped orders, SKU/routing, work-cell/shift assignment, operation lifecycle and good/scrap reporting — merged |
+| 5. Maintenance operations | Preventive/corrective work orders, technician assignment, explicit downtime intervals and asset maintenance history — implemented on feature branch |
 | 6. Quality management | Inspection plans, non-conformance, disposition, corrective action |
 | 7. Operations intelligence | Explainable OEE, throughput, downtime and quality dashboards |
 | 8. Enterprise hardening | Integration boundaries, audit verification, performance and security tests |
@@ -74,7 +74,7 @@ Copy `.env.example` to `.env`, then run `docker compose up --build` to start Mon
 - Authenticated React workspace, current organization context and owner/admin team access panel.
 - MongoDB replica-set transactions for registration and refresh rotation.
 
-See [Identity and tenancy documentation](docs/IDENTITY-AND-TENANCY.md), [Plant and asset registry](docs/PLANT-AND-ASSET-REGISTRY.md), and [Production execution](docs/PRODUCTION-EXECUTION.md).
+See [Identity and tenancy documentation](docs/IDENTITY-AND-TENANCY.md), [Plant and asset registry](docs/PLANT-AND-ASSET-REGISTRY.md), [Production execution](docs/PRODUCTION-EXECUTION.md), and [Maintenance operations](docs/MAINTENANCE-OPERATIONS.md).
 
 ## Security disclosure
 
