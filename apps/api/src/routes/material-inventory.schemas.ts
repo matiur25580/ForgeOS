@@ -72,6 +72,8 @@ export const inventoryLotListSchema = z.object({
   order: z.enum(["asc", "desc"]).default("desc")
 }).strict();
 
+export const inventoryLotStatusSchema = z.object({ status: z.enum(["active", "blocked"]) }).strict();
+
 export const inventoryMovementListSchema = z.object({
   plantId: objectId.optional(),
   materialId: objectId.optional(),
