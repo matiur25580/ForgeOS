@@ -72,14 +72,14 @@ productionSchedulingRouter.post("/", requireRoles(...writers), async (req, res, 
     const existing = await ProductionSchedule.findOne({ organizationId, productionOrderId: orderId, operationId });
     if (existing) { res.status(409).json({ success: false, error: { code: "OPERATION_ALREADY_SCHEDULED", message: "This operation already has a schedule. Update its existing schedule instead." } }); return; }
     const scheduledEndAt = endAt(input.scheduledStartAt, input.durationMinutes);
-    const conflict = await findResourceConflict({ organizationId, plantId, resourceType: input.resourceType, assetId, workCellCode: input.workCellCode, start: input.scheduledStartAt, end: scheduledEndAt });
+    const conflict = await findResourceConflict({ organizationId, plantId, resourceType: input.resourceType, ...(assetId ? { assetId } : {}), ...(input.workCellCode ? { workCellCode: input.workCellCode } : {}), start: input.scheduledStartAt, end: scheduledEndAt });
     if (conflict) { res.status(409).json({ success: false, error: { code: "RESOURCE_SCHEDULE_CONFLICT", message: "The selected resource is already scheduled during this time window.", conflictingOrder: (conflict.productionOrderId as unknown as { orderNumber?: string })?.orderNumber } }); return; }
     const schedule = await withMongoTransaction(async session => {
       const [created] = await ProductionSchedule.create([{
         organizationId, plantId, productionOrderId: orderId, operationId, resourceType: input.resourceType,
         ...(assetId ? { assetId } : { workCellCode: input.workCellCode }),
         scheduledStartAt: input.scheduledStartAt, scheduledEndAt, durationMinutes: input.durationMinutes,
-        notes: input.notes, createdBy: req.auth!.userId, updatedBy: req.auth!.userId
+        ...(input.notes ? { notes: input.notes } : {}), createdBy: req.auth!.userId, updatedBy: req.auth!.userId
       }], { session });
       if (!created) throw new Error("Production schedule creation returned no document.");
       await appendAuditEntry({ organizationId: req.auth!.organizationId, actorUserId: req.auth!.userId, action: "production_schedule.created", resourceType: "production_schedule", resourceId: String(created._id), requestId: req.requestId, metadata: { productionOrderId: String(orderId), resourceType: input.resourceType, scheduledStartAt: input.scheduledStartAt.toISOString(), scheduledEndAt: scheduledEndAt.toISOString() } }, session);
@@ -100,9 +100,9 @@ productionSchedulingRouter.patch("/:scheduleId", requireRoles(...writers), async
     if (!schedule) { res.status(404).json({ success: false, error: { code: "SCHEDULE_NOT_FOUND", message: "The schedule was not found in this organization." } }); return; }
     if (schedule.status !== "planned") { res.status(409).json({ success: false, error: { code: "SCHEDULE_NOT_EDITABLE", message: "Only planned schedules can be rescheduled. Published schedules must be cancelled and recreated." } }); return; }
     const nextEnd = endAt(input.scheduledStartAt, input.durationMinutes);
-    const conflict = await findResourceConflict({ organizationId, plantId: schedule.plantId, resourceType: schedule.resourceType, assetId: schedule.assetId, workCellCode: schedule.workCellCode, start: input.scheduledStartAt, end: nextEnd, excludeId: schedule._id });
+    const conflict = await findResourceConflict({ organizationId, plantId: schedule.plantId, resourceType: schedule.resourceType, ...(schedule.assetId ? { assetId: schedule.assetId } : {}), ...(schedule.workCellCode ? { workCellCode: schedule.workCellCode } : {}), start: input.scheduledStartAt, end: nextEnd, excludeId: schedule._id });
     if (conflict) { res.status(409).json({ success: false, error: { code: "RESOURCE_SCHEDULE_CONFLICT", message: "The selected resource is already scheduled during this time window." } }); return; }
-    const previous = { revision: schedule.revision, scheduledStartAt: schedule.scheduledStartAt, scheduledEndAt: schedule.scheduledEndAt, durationMinutes: schedule.durationMinutes, resourceType: schedule.resourceType, assetId: schedule.assetId, workCellCode: schedule.workCellCode, reason: input.reason, changedBy: new Types.ObjectId(req.auth!.userId), changedAt: new Date() };
+    const previous = { revision: schedule.revision, scheduledStartAt: schedule.scheduledStartAt, scheduledEndAt: schedule.scheduledEndAt, durationMinutes: schedule.durationMinutes, resourceType: schedule.resourceType, ...(schedule.assetId ? { assetId: schedule.assetId } : {}), ...(schedule.workCellCode ? { workCellCode: schedule.workCellCode } : {}), reason: input.reason, changedBy: new Types.ObjectId(req.auth!.userId), changedAt: new Date() };
     await withMongoTransaction(async session => {
       schedule.revisions.push(previous);
       schedule.revision += 1;
