@@ -1,6 +1,7 @@
 import { createHash } from "node:crypto";
 import mongoose, { type ClientSession } from "mongoose";
 import { AuditLedgerEntry, AuditLedgerHead } from "../models/audit-ledger.model.js";
+import { AuditOutbox } from "../models/audit-outbox.model.js";
 
 export const AUDIT_GENESIS_HASH = "0".repeat(64);
 export interface AuditInput {
@@ -86,6 +87,24 @@ export async function appendAuditEntry(input: AuditInput, session: ClientSession
     organizationId, sequence, actorUserId, action: input.action, resourceType: input.resourceType,
     resourceId: input.resourceId, requestId: input.requestId, occurredAt, metadata,
     previousHash: head.lastHash, hash
+  }], { session });
+  await AuditOutbox.create([{
+    organizationId,
+    eventId: `audit:${String(organizationId)}:${sequence}`,
+    eventType: "audit.entry.appended",
+    schemaVersion: 1,
+    sequence,
+    payload: {
+      auditHash: hash,
+      action: input.action,
+      resourceType: input.resourceType,
+      resourceId: input.resourceId,
+      actorUserId: String(actorUserId),
+      occurredAt
+    },
+    status: "pending",
+    attempts: 0,
+    availableAt: occurredAt
   }], { session });
   const updated = await AuditLedgerHead.updateOne(
     { _id: head._id, sequence: head.sequence, lastHash: head.lastHash },
