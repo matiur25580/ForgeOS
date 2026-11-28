@@ -4,7 +4,7 @@
 
 ForgeOS is a multi-tenant manufacturing operations platform designed to help industrial teams coordinate production execution, machine availability, maintenance, quality inspections, and operational performance from a single system.
 
-> Project status: Milestones 1–5 merged; Milestone 6 quality management is in implementation and validation.
+> Project status: Milestones 1–6 merged; quality management includes inspection plans, inspections, non-conformance, disposition and CAPA.
 
 ## Product vision
 
@@ -56,7 +56,7 @@ Manufacturing teams often manage production schedules, machine downtime, mainten
 | 3. Plant & asset registry | Plants, lines, work cells, machines, criticality, asset lifecycle — merged |
 | 4. Production execution | Tenant-scoped orders, SKU/routing, work-cell/shift assignment, operation lifecycle and good/scrap reporting — merged |
 | 5. Maintenance operations | Preventive/corrective work orders, technician assignment, explicit downtime intervals and asset maintenance history — merged |
-| 6. Quality management | Versioned inspection plans, quality inspections, non-conformance, disposition, corrective actions — in progress |
+| 6. Quality management | Versioned inspection plans, quality inspections, non-conformance, disposition, corrective actions — merged |
 | 7. Operations intelligence | Explainable OEE, throughput, downtime and quality dashboards |
 | 8. Enterprise hardening | Integration boundaries, audit verification, performance and security tests |
 
