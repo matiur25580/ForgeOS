@@ -36,7 +36,7 @@ The adapter contract `ExternalAuditAnchor` is the integration seam for a provide
 - Outbox records are created in the same transaction as the ledger entry.
 - Tenant filters are applied when claiming and inspecting messages.
 - Lease-token matching prevents an expired worker from acknowledging a newer worker's claim.
-- Retry delay is exponential and capped at one hour; delivery attempts are capped at eight.
+- Retry delay is exponential and capped at one minute; delivery attempts are capped at eight.
 - Event payloads are intentionally minimal; publisher adapters must authenticate destinations, enforce TLS, bound payload size/timeouts and avoid logging secrets.
 - HMAC signatures provide integrity/authenticity only while the signing key remains secret. They do not provide public verifiability or protect against a compromised signing key. Use asymmetric signatures or a managed signing service if third parties must verify without receiving a shared secret.
 - Delivery is at-least-once. Downstream consumers must deduplicate on event ID.
