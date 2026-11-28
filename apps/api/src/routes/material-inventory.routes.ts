@@ -36,10 +36,10 @@ materialRouter.get("/", async (req, res, next) => {
     const filter: Record<string, unknown> = { organizationId: req.auth!.organizationId };
     if (query.category) filter.category = query.category;
     if (query.status) filter.status = query.status;
-    if (query.q) filter.$or = [
-      { materialCode: { $regex: query.q, $options: "i" } },
-      { name: { $regex: query.q, $options: "i" } }
-    ];
+    if (query.q) { const safeQuery = escapeRegex(query.q); filter.$or = [
+      { materialCode: { $regex: safeQuery, $options: "i" } },
+      { name: { $regex: safeQuery, $options: "i" } }
+    ]; }
     const [materials, total] = await Promise.all([
       Material.find(filter).sort({ [query.sort]: query.order === "asc" ? 1 : -1, _id: 1 }).skip((query.page - 1) * query.limit).limit(query.limit).lean(),
       Material.countDocuments(filter)
@@ -241,7 +241,7 @@ inventoryRouter.patch("/lots/:lotId/status", requireRoles(...stockManagers), asy
     const { lotId } = inventoryLotParamsSchema.parse(req.params);
     const { status } = inventoryLotStatusSchema.parse(req.body);
     const result = await withMongoTransaction(async session => {
-      const lot = await InventoryLot.findOne({ _id: req.params.lotId, organizationId: req.auth!.organizationId }).session(session);
+      const lot = await InventoryLot.findOne({ _id: new Types.ObjectId(lotId), organizationId: req.auth!.organizationId }).session(session);
       if (!lot) return { kind: "not_found" as const };
       if (status === "active" && lot.expiryDate && lot.expiryDate.getTime() < Date.now()) return { kind: "expired" as const };
       lot.status = status === "active" && lot.onHandQuantity === 0 ? "depleted" : status;
