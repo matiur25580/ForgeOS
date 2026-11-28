@@ -1,5 +1,6 @@
 import { Router } from "express";
 import { appendAuditEntry, withMongoTransaction } from "../services/audit-ledger.service.js";
+import { validateTechnicianCapacity } from "../services/workforce-capacity.service.js";
 import { Types } from "mongoose";
 import { authenticate, requireRoles } from "../middleware/auth.middleware.js";
 import { Asset } from "../models/asset.model.js";
@@ -88,6 +89,14 @@ maintenanceRouter.post("/", requireRoles(...managers), async (req, res, next) =>
       if (productionConflict) { res.status(409).json({ success: false, error: { code: "PRODUCTION_SCHEDULE_CONFLICT", message: "An active production schedule already reserves this asset during the requested downtime window.", conflictingOrder: (productionConflict.productionOrderId as unknown as { orderNumber?: string })?.orderNumber } }); return; }
     }
     const result = await withMongoTransaction(async session => {
+      if (input.assignedTechnicianId && input.scheduledWorkStartAt && input.scheduledWorkEndAt && input.estimatedEffortMinutes !== undefined) {
+        const capacity = await validateTechnicianCapacity({
+          organizationId: req.auth!.organizationId, userId: input.assignedTechnicianId, plantId: input.plantId,
+          startAt: input.scheduledWorkStartAt, endAt: input.scheduledWorkEndAt, effortMinutes: input.estimatedEffortMinutes,
+          requiredSkills: input.requiredSkills, session
+        });
+        if (!capacity.ok) return { capacityConflict: capacity } as const;
+      }
       // Recheck downtime and production reservations in the same transaction as
       // the write. The tenant audit-ledger head provides a shared write-conflict
       // point across scheduling and maintenance mutations.
@@ -141,6 +150,7 @@ maintenanceRouter.post("/", requireRoles(...managers), async (req, res, next) =>
       return { workOrder: created } as const;
     });
     if ("conflict" in result) { res.status(409).json({ success: false, error: result.conflict }); return; }
+    if ("capacityConflict" in result) { res.status(409).json({ success: false, error: result.capacityConflict }); return; }
     res.status(201).json({ success: true, data: { workOrder: result.workOrder } });
   } catch (error) { next(error); }
 });
