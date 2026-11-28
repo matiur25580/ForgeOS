@@ -13,7 +13,7 @@ export interface AuditInput {
   metadata?: Record<string, string | number | boolean | null>;
   occurredAt?: Date;
 }
-interface AuditHashPayload {
+export interface AuditHashPayload {
   organizationId: string;
   sequence: number;
   actorUserId: string;
@@ -104,6 +104,17 @@ export async function withMongoTransaction<T>(work: (session: ClientSession) => 
   } finally {
     await session.endSession();
   }
+}
+export function verifyAuditEntries(entries: readonly (AuditHashPayload & { hash: string })[]): { valid: boolean; checkedEntries: number; lastSequence: number; expectedHash: string } {
+  let sequence = 0;
+  let previousHash = AUDIT_GENESIS_HASH;
+  for (const entry of entries) {
+    sequence += 1;
+    if (entry.sequence !== sequence || entry.previousHash !== previousHash) return { valid: false, checkedEntries: sequence - 1, lastSequence: sequence - 1, expectedHash: previousHash };
+    if (calculateAuditHash(entry) !== entry.hash) return { valid: false, checkedEntries: sequence, lastSequence: sequence, expectedHash: previousHash };
+    previousHash = entry.hash;
+  }
+  return { valid: true, checkedEntries: sequence, lastSequence: sequence, expectedHash: previousHash };
 }
 export async function verifyAuditChain(organizationId: string): Promise<{ valid: boolean; checkedEntries: number; lastSequence: number; expectedHash: string; actualHeadHash: string | null }> {
   const cursor = AuditLedgerEntry.find({ organizationId }).sort({ sequence: 1 }).lean().cursor();
