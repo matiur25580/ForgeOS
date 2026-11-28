@@ -4,7 +4,7 @@ import { INVENTORY_LOT_STATUSES } from "../models/inventory-lot.model.js";
 
 const objectId = z.string().regex(/^[a-f\\d]{24}$/i);
 const code = (max: number) => z.string().trim().min(2).max(max).regex(/^[A-Za-z0-9][A-Za-z0-9_-]*$/).transform(value => value.toUpperCase());
-const quantity = z.number().finite().positive().max(1000000000);
+const quantity = z.number().finite().positive().max(1000000000).refine(value => Number.isInteger(value * 1000), { message: "Quantity supports at most three decimal places." });
 
 export const createMaterialSchema = z.object({
   materialCode: code(48),
@@ -12,14 +12,14 @@ export const createMaterialSchema = z.object({
   description: z.string().trim().max(1000).optional(),
   category: z.enum(MATERIAL_CATEGORIES),
   unitOfMeasure: z.enum(MATERIAL_UNITS),
-  reorderPoint: z.number().finite().min(0).max(1000000000).default(0)
+  reorderPoint: z.number().finite().min(0).max(1000000000).refine(value => Number.isInteger(value * 1000), { message: "Reorder point supports at most three decimal places." }).default(0)
 }).strict();
 
 export const updateMaterialSchema = z.object({
   name: z.string().trim().min(2).max(140).optional(),
   description: z.string().trim().max(1000).optional(),
   category: z.enum(MATERIAL_CATEGORIES).optional(),
-  reorderPoint: z.number().finite().min(0).max(1000000000).optional(),
+  reorderPoint: z.number().finite().min(0).max(1000000000).refine(value => Number.isInteger(value * 1000), { message: "Reorder point supports at most three decimal places." }).optional(),
   status: z.enum(MATERIAL_STATUSES).optional()
 }).strict().refine(value => Object.keys(value).length > 0, { message: "At least one material field must be supplied." });
 
