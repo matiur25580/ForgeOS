@@ -40,13 +40,13 @@ npm test
 Create a local backup:
 
 ```bash
-./scripts/backup-mongodb.sh
+bash scripts/backup-mongodb.sh
 ```
 
 Restore a backup only against a verified target:
 
 ```bash
-CONFIRM_RESTORE=YES ./scripts/restore-mongodb.sh ./backups/forgeos-YYYYMMDDTHHMMSSZ.archive.gz
+CONFIRM_RESTORE=YES bash scripts/restore-mongodb.sh ./backups/forgeos-YYYYMMDDTHHMMSSZ.archive.gz
 ```
 
 After restore, verify collection counts, unique indexes, tenant boundaries, representative reads, and both health endpoints before directing traffic to the instance.
