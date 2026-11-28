@@ -27,7 +27,6 @@ operationsIntelligenceRouter.get("/dashboard", async (req, res, next) => {
       res.status(404).json({ success: false, error: { code: "PLANT_NOT_FOUND", message: "The selected plant does not exist in this organization." } }); return;
     }
     const eventScope = { organizationId, type: "output.reported", createdAt: { $gte: start, $lte: end } };
-    const productionMatch: Record<string, unknown> = { ...eventScope };
     const [dailyRows, orderCounts, downtimeOrders, inspections, ncCounts, assetCount, plantCount] = await Promise.all([
       ProductionEvent.aggregate([
         { $match: eventScope },
