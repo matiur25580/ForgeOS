@@ -20,3 +20,7 @@ test("shift window rejects invalid or empty intervals", () => {
   assert.equal(fitsShiftWindow(new Date("invalid"), new Date("2026-11-30T05:30:00.000Z"), calendar), false);
   assert.equal(fitsShiftWindow(new Date("2026-11-30T05:30:00.000Z"), new Date("2026-11-30T05:30:00.000Z"), calendar), false);
 });
+
+test("shift window rejects an interval that ends on the same weekday a week later", () => {
+  assert.equal(fitsShiftWindow(new Date("2026-11-30T03:30:00.000Z"), new Date("2026-12-07T05:30:00.000Z"), calendar), false);
+});
