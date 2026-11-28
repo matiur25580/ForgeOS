@@ -4,7 +4,7 @@
 
 ForgeOS is a multi-tenant manufacturing operations platform designed to help industrial teams coordinate production execution, machine availability, maintenance, quality inspections, and operational performance from a single system.
 
-> Project status: Milestones 1–8 security foundation merged. API request correlation, response cache controls, HTTP security regression tests, CodeQL and Dependabot automation are in place; additional production hardening gates remain documented.
+> Project status: Milestones 1–9 merged. Production lifecycle controls, structured request logs, draining-aware health checks and container hardening are in place; advanced audit integrity and performance work is in progress.
 
 ## Product vision
 
@@ -60,7 +60,8 @@ Manufacturing teams often manage production schedules, machine downtime, mainten
 | 6. Quality management | Versioned inspection plans, quality inspections, non-conformance, disposition, corrective actions — merged |
 | 7. Operations intelligence | Production throughput, downtime, quality yield and inspection dashboards — merged; full OEE awaits planned-time and ideal-cycle standards |
 | 8. Enterprise hardening | Request correlation, API security regression tests, CodeQL and Dependabot — merged |
-| 9. Production readiness | Graceful shutdown, structured request logs, draining-aware health checks, container hardening, backup/restore helpers and operational runbook — implementation in review; production infrastructure and recovery drills remain operator gates |
+| 9. Production readiness | Graceful shutdown, structured request logs, draining-aware health checks, container hardening, backup/restore helpers and operational runbook — merged; production infrastructure and recovery drills remain operator gates |
+| 10. Audit integrity & performance | Tenant-scoped hash-chained audit ledger, transaction-coupled critical workflow events, integrity verification API, query-oriented compound indexes and performance runbook — implementation in review |
 
 ## Local development
 
@@ -76,7 +77,7 @@ Copy `.env.example` to `.env`, then run `docker compose up --build` to start Mon
 - Authenticated React workspace, current organization context and owner/admin team access panel.
 - MongoDB replica-set transactions for registration and refresh rotation.
 
-See [Production readiness](docs/PRODUCTION-READINESS.md), [Enterprise hardening](docs/ENTERPRISE-HARDENING.md), [Security policy](SECURITY.md), [Identity and tenancy documentation](docs/IDENTITY-AND-TENANCY.md), [Plant and asset registry](docs/PLANT-AND-ASSET-REGISTRY.md), [Production execution](docs/PRODUCTION-EXECUTION.md), [Maintenance operations](docs/MAINTENANCE-OPERATIONS.md), [Quality management](docs/QUALITY-MANAGEMENT.md), and [Operations intelligence](docs/OPERATIONS-INTELLIGENCE.md).
+See [Audit integrity and performance](docs/AUDIT-INTEGRITY-PERFORMANCE.md), [Production readiness](docs/PRODUCTION-READINESS.md), [Enterprise hardening](docs/ENTERPRISE-HARDENING.md), [Security policy](SECURITY.md), [Identity and tenancy documentation](docs/IDENTITY-AND-TENANCY.md), [Plant and asset registry](docs/PLANT-AND-ASSET-REGISTRY.md), [Production execution](docs/PRODUCTION-EXECUTION.md), [Maintenance operations](docs/MAINTENANCE-OPERATIONS.md), [Quality management](docs/QUALITY-MANAGEMENT.md), and [Operations intelligence](docs/OPERATIONS-INTELLIGENCE.md).
 
 ## Security disclosure
 

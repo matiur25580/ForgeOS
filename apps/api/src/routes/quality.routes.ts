@@ -1,4 +1,5 @@
 import { Router } from "express";
+import { appendAuditEntry, withMongoTransaction } from "../services/audit-ledger.service.js";
 import { Types } from "mongoose";
 import { authenticate, requireRoles } from "../middleware/auth.middleware.js";
 import { Asset } from "../models/asset.model.js";
@@ -90,9 +91,14 @@ qualityRouter.post("/inspections", requireRoles(...inspectors), async (req, res,
     const resultCodes = new Set(input.results.map(result => result.checkCode));
     const missingRequired = plan.checks.filter(check => check.required && !resultCodes.has(check.code));
     if (missingRequired.length) { res.status(400).json({ success: false, error: { code: "REQUIRED_CHECKS_MISSING", message: "Every required plan check must be recorded before creating an inspection." } }); return; }
-    const inspection = await QualityInspection.create({
-      ...input, organizationId: req.auth!.organizationId, plantId: plan.plantId,
-      planVersion: plan.version, inspectedBy: req.auth!.userId
+    const inspection = await withMongoTransaction(async session => {
+      const [created] = await QualityInspection.create([{
+        ...input, organizationId: req.auth!.organizationId, plantId: plan.plantId,
+        planVersion: plan.version, inspectedBy: req.auth!.userId
+      }], { session });
+      if (!created) throw new Error("Quality inspection creation returned no document.");
+      await appendAuditEntry({ organizationId: req.auth!.organizationId, actorUserId: req.auth!.userId, action: "quality_inspection.created", resourceType: "quality_inspection", resourceId: String(created._id), requestId: req.requestId, metadata: { status: "draft", resultCount: created.results.length, planVersion: plan.version } }, session);
+      return created;
     });
     res.status(201).json({ success: true, data: { inspection } });
   } catch (error) { next(error); }
@@ -107,21 +113,25 @@ qualityRouter.patch("/inspections/:inspectionId/complete", requireRoles(...inspe
     const plan = await QualityPlan.findOne({ _id: inspection.planId, organizationId: req.auth!.organizationId }).lean();
     if (!plan) { res.status(409).json({ success: false, error: { code: "QUALITY_PLAN_MISSING", message: "The source quality plan is unavailable." } }); return; }
     const failed = inspection.results.filter(result => result.outcome === "fail");
-    inspection.status = "completed"; inspection.overallOutcome = failed.length ? "fail" : "pass"; inspection.completedAt = new Date();
-    await inspection.save();
-    const nonConformances = [];
-    for (const result of failed) {
-      const check = plan.checks.find(item => item.code === result.checkCode);
-      const nc = await NonConformance.create({
-        organizationId: req.auth!.organizationId, plantId: inspection.plantId,
-        inspectionId: inspection._id, productionOrderId: inspection.productionOrderId,
-        assetId: inspection.assetId, ncNumber: `${inspection.inspectionNumber}-${result.checkCode}`.slice(0, 40),
-        checkCode: result.checkCode, description: result.note || `Failed inspection check: ${check?.name ?? result.checkCode}`,
-        severity: "major", raisedBy: req.auth!.userId
-      });
-      nonConformances.push(nc);
-    }
-    res.json({ success: true, data: { inspection, nonConformances } });
+    const completion = await withMongoTransaction(async session => {
+      inspection.status = "completed"; inspection.overallOutcome = failed.length ? "fail" : "pass"; inspection.completedAt = new Date();
+      await inspection.save({ session });
+      const nonConformances = [];
+      for (const result of failed) {
+        const check = plan.checks.find(item => item.code === result.checkCode);
+        const [nc] = await NonConformance.create([{
+          organizationId: req.auth!.organizationId, plantId: inspection.plantId,
+          inspectionId: inspection._id, productionOrderId: inspection.productionOrderId,
+          assetId: inspection.assetId, ncNumber: `${inspection.inspectionNumber}-${result.checkCode}`.slice(0, 40),
+          checkCode: result.checkCode, description: result.note || `Failed inspection check: ${check?.name ?? result.checkCode}`,
+          severity: "major", raisedBy: req.auth!.userId
+        }], { session });
+        if (nc) nonConformances.push(nc);
+      }
+      await appendAuditEntry({ organizationId: req.auth!.organizationId, actorUserId: req.auth!.userId, action: "quality_inspection.completed", resourceType: "quality_inspection", resourceId: String(inspection._id), requestId: req.requestId, metadata: { overallOutcome: failed.length ? "fail" : "pass", nonConformanceCount: failed.length } }, session);
+      return { inspection, nonConformances };
+    });
+    res.json({ success: true, data: completion });
   } catch (error) { next(error); }
 });
 

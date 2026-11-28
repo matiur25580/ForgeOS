@@ -22,5 +22,7 @@ const nonConformanceSchema = new Schema({
 }, { timestamps: true, optimisticConcurrency: true });
 nonConformanceSchema.index({ organizationId: 1, ncNumber: 1 }, { unique: true });
 nonConformanceSchema.index({ organizationId: 1, plantId: 1, status: 1, severity: 1 });
+nonConformanceSchema.index({ organizationId: 1, plantId: 1, status: 1, createdAt: -1 });
+nonConformanceSchema.index({ organizationId: 1, plantId: 1, status: 1, severity: 1, createdAt: -1 });
 nonConformanceSchema.index({ organizationId: 1, inspectionId: 1 });
 export const NonConformance = model("NonConformance", nonConformanceSchema);

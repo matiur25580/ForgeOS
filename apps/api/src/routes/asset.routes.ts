@@ -1,4 +1,5 @@
 import { Router } from "express";
+import { appendAuditEntry, withMongoTransaction } from "../services/audit-ledger.service.js";
 import { Types } from "mongoose";
 import { authenticate, requireRoles } from "../middleware/auth.middleware.js";
 import { Asset, ASSET_STATUSES } from "../models/asset.model.js";
@@ -41,15 +42,25 @@ assetRouter.post("/", requireRoles(...writers), async (req, res, next) => { try 
   if (!plant) { res.status(404).json({ success: false, error: { code: "PLANT_NOT_FOUND", message: "An active plant in this organization is required." } }); return; }
   if (input.productionLineCode && !plant.productionLines.some(line => line.code === input.productionLineCode)) { res.status(400).json({ success: false, error: { code: "PRODUCTION_LINE_NOT_FOUND", message: "The selected production line does not belong to this plant." } }); return; }
   if (input.workCellCode && !plant.productionLines.some(line => line.workCells.some(cell => cell.code === input.workCellCode))) { res.status(400).json({ success: false, error: { code: "WORK_CELL_NOT_FOUND", message: "The selected work cell does not belong to this plant." } }); return; }
-  const asset = await Asset.create({ ...input, organizationId: req.auth!.organizationId, createdBy: req.auth!.userId, updatedBy: req.auth!.userId });
-  await AssetEvent.create({ organizationId: req.auth!.organizationId, assetId: asset._id, actorUserId: req.auth!.userId, type: "asset.created", toStatus: asset.status });
+  const asset = await withMongoTransaction(async session => {
+    const [created] = await Asset.create([{ ...input, organizationId: req.auth!.organizationId, createdBy: req.auth!.userId, updatedBy: req.auth!.userId }], { session });
+    if (!created) throw new Error("Asset creation returned no document.");
+    await AssetEvent.create([{ organizationId: req.auth!.organizationId, assetId: created._id, actorUserId: req.auth!.userId, type: "asset.created", toStatus: created.status }], { session });
+    await appendAuditEntry({ organizationId: req.auth!.organizationId, actorUserId: req.auth!.userId, action: "asset.created", resourceType: "asset", resourceId: String(created._id), requestId: req.requestId, metadata: { status: created.status, category: created.category, criticality: created.criticality } }, session);
+    return created;
+  });
   res.status(201).json({ success: true, data: { asset } });
 } catch (error) { next(error); } });
 assetRouter.patch("/:assetId", requireRoles(...writers), async (req, res, next) => { try {
   const input = updateAssetSchema.parse(req.body);
-  const asset = await Asset.findOneAndUpdate({ _id: req.params.assetId, organizationId: req.auth!.organizationId }, { $set: { ...input, updatedBy: req.auth!.userId } }, { new: true, runValidators: true });
+  const asset = await withMongoTransaction(async session => {
+    const updated = await Asset.findOneAndUpdate({ _id: req.params.assetId, organizationId: req.auth!.organizationId }, { $set: { ...input, updatedBy: req.auth!.userId } }, { new: true, runValidators: true, session });
+    if (!updated) return null;
+    await AssetEvent.create([{ organizationId: req.auth!.organizationId, assetId: updated._id, actorUserId: req.auth!.userId, type: "asset.updated", changes: Object.keys(input) }], { session });
+    await appendAuditEntry({ organizationId: req.auth!.organizationId, actorUserId: req.auth!.userId, action: "asset.updated", resourceType: "asset", resourceId: String(updated._id), requestId: req.requestId, metadata: { changedFieldCount: Object.keys(input).length } }, session);
+    return updated;
+  });
   if (!asset) { res.status(404).json({ success: false, error: { code: "ASSET_NOT_FOUND", message: "The asset was not found in this organization." } }); return; }
-  await AssetEvent.create({ organizationId: req.auth!.organizationId, assetId: asset._id, actorUserId: req.auth!.userId, type: "asset.updated", changes: Object.keys(input) });
   res.json({ success: true, data: { asset } });
 } catch (error) { next(error); } });
 assetRouter.patch("/:assetId/status", requireRoles(...writers), async (req, res, next) => { try {
@@ -58,7 +69,11 @@ assetRouter.patch("/:assetId/status", requireRoles(...writers), async (req, res,
   if (!asset) { res.status(404).json({ success: false, error: { code: "ASSET_NOT_FOUND", message: "The asset was not found in this organization." } }); return; }
   const fromStatus = asset.status;
   if (!transitions[fromStatus]?.includes(status)) { res.status(409).json({ success: false, error: { code: "INVALID_ASSET_TRANSITION", message: `Cannot transition an asset from ${fromStatus} to ${status}.` } }); return; }
-  asset.status = status; asset.updatedBy = new Types.ObjectId(req.auth!.userId); await asset.save();
-  await AssetEvent.create({ organizationId: req.auth!.organizationId, assetId: asset._id, actorUserId: req.auth!.userId, type: "asset.status_changed", fromStatus, toStatus: status });
+  await withMongoTransaction(async session => {
+    asset.status = status; asset.updatedBy = new Types.ObjectId(req.auth!.userId);
+    await asset.save({ session });
+    await AssetEvent.create([{ organizationId: req.auth!.organizationId, assetId: asset._id, actorUserId: req.auth!.userId, type: "asset.status_changed", fromStatus, toStatus: status }], { session });
+    await appendAuditEntry({ organizationId: req.auth!.organizationId, actorUserId: req.auth!.userId, action: "asset.status_changed", resourceType: "asset", resourceId: String(asset._id), requestId: req.requestId, metadata: { fromStatus, toStatus: status } }, session);
+  });
   res.json({ success: true, data: { asset } });
 } catch (error) { next(error); } });

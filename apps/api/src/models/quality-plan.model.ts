@@ -25,4 +25,5 @@ const qualityPlanSchema = new Schema({
 }, { timestamps: true, optimisticConcurrency: true });
 qualityPlanSchema.index({ organizationId: 1, planCode: 1 }, { unique: true });
 qualityPlanSchema.index({ organizationId: 1, plantId: 1, status: 1 });
+qualityPlanSchema.index({ organizationId: 1, plantId: 1, appliesTo: 1, status: 1, updatedAt: -1 });
 export const QualityPlan = model("QualityPlan", qualityPlanSchema);

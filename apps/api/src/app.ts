@@ -11,6 +11,7 @@ import { productionRouter } from "./routes/production.routes.js";
 import { maintenanceRouter } from "./routes/maintenance.routes.js";
 import { qualityRouter } from "./routes/quality.routes.js";
 import { operationsIntelligenceRouter } from "./routes/operations-intelligence.routes.js";
+import { auditRouter } from "./routes/audit.routes.js";
 import { env } from "./config/env.js";
 import { databaseReady } from "./config/database.js";
 import { errorHandler, notFoundHandler } from "./middleware/error-handler.js";
@@ -41,6 +42,7 @@ app.use(`${env.API_PREFIX}/production-orders`, productionRouter);
 app.use(`${env.API_PREFIX}/maintenance-work-orders`, maintenanceRouter);
 app.use(`${env.API_PREFIX}/quality`, qualityRouter);
 app.use(`${env.API_PREFIX}/operations-intelligence`, operationsIntelligenceRouter);
+app.use(`${env.API_PREFIX}/audit`, auditRouter);
 
 app.get(`${env.API_PREFIX}/health/live`, (_req, res) => {
   res.status(200).json({ success: true, data: { status: "live", service: "forgeos-api" } });

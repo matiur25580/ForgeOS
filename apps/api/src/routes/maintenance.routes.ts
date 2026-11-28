@@ -1,4 +1,5 @@
 import { Router } from "express";
+import { appendAuditEntry, withMongoTransaction } from "../services/audit-ledger.service.js";
 import { Types } from "mongoose";
 import { authenticate, requireRoles } from "../middleware/auth.middleware.js";
 import { Asset } from "../models/asset.model.js";
@@ -109,8 +110,12 @@ maintenanceRouter.patch("/:workOrderId/status", requireRoles(...workers), async 
     if (input.status === "completed" && workOrder.downtimeIntervals.some(interval => interval.startedAt && !interval.endedAt)) { res.status(409).json({ success: false, error: { code: "DOWNTIME_STILL_OPEN", message: "End the active downtime interval before completing the work order." } }); return; }
     if (input.status === "in_progress") workOrder.startedAt ??= new Date();
     if (input.status === "completed") { workOrder.completedAt = new Date(); if (input.completionNotes !== undefined) workOrder.completionNotes = input.completionNotes; }
-    workOrder.status = input.status; await workOrder.save();
-    await MaintenanceEvent.create({ organizationId: req.auth!.organizationId, workOrderId: workOrder._id, assetId: workOrder.assetId, actorUserId: req.auth!.userId, type: input.status === "completed" ? "work_order.completed" : "work_order.status_changed", fromStatus, toStatus: input.status, details: input.completionNotes ? { completionNotes: input.completionNotes } : undefined });
+    await withMongoTransaction(async session => {
+      workOrder.status = input.status;
+      await workOrder.save({ session });
+      await MaintenanceEvent.create([{ organizationId: req.auth!.organizationId, workOrderId: workOrder._id, assetId: workOrder.assetId, actorUserId: req.auth!.userId, type: input.status === "completed" ? "work_order.completed" : "work_order.status_changed", fromStatus, toStatus: input.status, details: input.completionNotes ? { completionNotes: input.completionNotes } : undefined }], { session });
+      await appendAuditEntry({ organizationId: req.auth!.organizationId, actorUserId: req.auth!.userId, action: "maintenance_work_order.status_changed", resourceType: "maintenance_work_order", resourceId: String(workOrder._id), requestId: req.requestId, metadata: { fromStatus, toStatus: input.status } }, session);
+    });
     res.json({ success: true, data: { workOrder } });
   } catch (error) { next(error); }
 });
@@ -129,11 +134,14 @@ maintenanceRouter.post("/:workOrderId/downtime/start", requireRoles(...workers),
     workOrder.assetStatusBeforeDowntime = asset.status as "operational" | "standby";
     workOrder.downtimeIntervals.push({ startedAt: new Date(), reason });
     asset.status = "maintenance"; asset.updatedBy = new Types.ObjectId(req.auth!.userId);
-    await Promise.all([workOrder.save(), asset.save()]);
-    await Promise.all([
-      MaintenanceEvent.create({ organizationId: req.auth!.organizationId, workOrderId: workOrder._id, assetId: asset._id, actorUserId: req.auth!.userId, type: "downtime.started", details: { reason } }),
-      AssetEvent.create({ organizationId: req.auth!.organizationId, assetId: asset._id, actorUserId: req.auth!.userId, type: "asset.status_changed", fromStatus: workOrder.assetStatusBeforeDowntime, toStatus: "maintenance", changes: ["maintenanceDowntimeStarted"] })
-    ]);
+    await withMongoTransaction(async session => {
+      await Promise.all([workOrder.save({ session }), asset.save({ session })]);
+      await Promise.all([
+        MaintenanceEvent.create([{ organizationId: req.auth!.organizationId, workOrderId: workOrder._id, assetId: asset._id, actorUserId: req.auth!.userId, type: "downtime.started", details: { reason } }], { session }),
+        AssetEvent.create([{ organizationId: req.auth!.organizationId, assetId: asset._id, actorUserId: req.auth!.userId, type: "asset.status_changed", fromStatus: workOrder.assetStatusBeforeDowntime, toStatus: "maintenance", changes: ["maintenanceDowntimeStarted"] }], { session })
+      ]);
+      await appendAuditEntry({ organizationId: req.auth!.organizationId, actorUserId: req.auth!.userId, action: "maintenance_downtime.started", resourceType: "maintenance_work_order", resourceId: String(workOrder._id), requestId: req.requestId, metadata: { assetId: String(asset._id), assetFromStatus: workOrder.assetStatusBeforeDowntime ?? "unknown", assetToStatus: "maintenance" } }, session);
+    });
     res.json({ success: true, data: { workOrder, asset } });
   } catch (error) { next(error); }
 });
@@ -155,11 +163,14 @@ maintenanceRouter.post("/:workOrderId/downtime/end", requireRoles(...workers), a
     if (asset.status === "maintenance") asset.status = previous;
     workOrder.assetStatusBeforeDowntime = null;
     asset.updatedBy = new Types.ObjectId(req.auth!.userId);
-    await Promise.all([workOrder.save(), asset.save()]);
-    await Promise.all([
-      MaintenanceEvent.create({ organizationId: req.auth!.organizationId, workOrderId: workOrder._id, assetId: asset._id, actorUserId: req.auth!.userId, type: "downtime.ended", details: { durationMinutes, endedAt } }),
-      AssetEvent.create({ organizationId: req.auth!.organizationId, assetId: asset._id, actorUserId: req.auth!.userId, type: "asset.status_changed", fromStatus: "maintenance", toStatus: asset.status, changes: ["maintenanceDowntimeEnded"] })
-    ]);
+    await withMongoTransaction(async session => {
+      await Promise.all([workOrder.save({ session }), asset.save({ session })]);
+      await Promise.all([
+        MaintenanceEvent.create([{ organizationId: req.auth!.organizationId, workOrderId: workOrder._id, assetId: asset._id, actorUserId: req.auth!.userId, type: "downtime.ended", details: { durationMinutes, endedAt } }], { session }),
+        AssetEvent.create([{ organizationId: req.auth!.organizationId, assetId: asset._id, actorUserId: req.auth!.userId, type: "asset.status_changed", fromStatus: "maintenance", toStatus: asset.status, changes: ["maintenanceDowntimeEnded"] }], { session })
+      ]);
+      await appendAuditEntry({ organizationId: req.auth!.organizationId, actorUserId: req.auth!.userId, action: "maintenance_downtime.ended", resourceType: "maintenance_work_order", resourceId: String(workOrder._id), requestId: req.requestId, metadata: { assetId: String(asset._id), durationMinutes, assetToStatus: asset.status } }, session);
+    });
     res.json({ success: true, data: { workOrder, asset } });
   } catch (error) { next(error); }
 });
