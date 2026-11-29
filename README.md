@@ -139,7 +139,7 @@ The following 12 original SVGs are **illustrative design mockups**, not screensh
 | Database | MongoDB 7, Mongoose 8, replica-set transactions |
 | Validation | Zod |
 | Authentication | bcryptjs, JSON Web Tokens, HttpOnly refresh cookie |
-| Testing | Node test runner, Vitest, Supertest where used, MongoDB-backed integration tests |
+| Testing | Node test runner, Vitest, MongoDB-backed integration tests |
 | Quality/tooling | ESLint, Prettier, TypeScript |
 | Delivery | Docker, Docker Compose, GitHub Actions CI, CodeQL, Dependabot |
 
@@ -226,7 +226,7 @@ The API is versioned under `/api/v1`. Implemented route groups include:
 | Operations intelligence | `/operations-intelligence` |
 | Materials and lots | `/materials`, `/inventory` |
 | Scheduling | `/production-schedules`, `/shift-calendars` |
-| Audit and integration | `/audit`, `/audit-integration` |
+| Audit and integration | `/audit`, `/audit/integrations` |
 
 Consult the route modules in `apps/api/src/routes` and the domain documents below for request schemas and workflow semantics.
 
