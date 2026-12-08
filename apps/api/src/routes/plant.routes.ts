@@ -1,4 +1,5 @@
 import { Router } from "express";
+import { omitUndefined } from "../utils/omit-undefined.js";
 import { authenticate, requireRoles } from "../middleware/auth.middleware.js";
 import { Plant } from "../models/plant.model.js";
 import { createPlantSchema, updatePlantSchema } from "./registry.schemas.js";
@@ -10,7 +11,7 @@ plantRouter.get("/", async (req, res, next) => { try {
 } catch (error) { next(error); } });
 plantRouter.post("/", requireRoles("owner", "admin", "plant_manager"), async (req, res, next) => { try {
   const input = createPlantSchema.parse(req.body);
-  const plant = await Plant.create({ ...input, organizationId: req.auth!.organizationId, createdBy: req.auth!.userId });
+  const plant = await Plant.create({ ...omitUndefined(input), organizationId: req.auth!.organizationId, createdBy: req.auth!.userId });
   res.status(201).json({ success: true, data: { plant } });
 } catch (error) { next(error); } });
 plantRouter.patch("/:plantId", requireRoles("owner", "admin", "plant_manager"), async (req, res, next) => { try {
