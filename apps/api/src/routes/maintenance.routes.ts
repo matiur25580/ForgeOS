@@ -1,4 +1,5 @@
 import { Router } from "express";
+import { omitUndefined } from "../utils/omit-undefined.js";
 import { appendAuditEntry, withMongoTransaction } from "../services/audit-ledger.service.js";
 import { validateTechnicianCapacity } from "../services/workforce-capacity.service.js";
 import { Types } from "mongoose";
@@ -125,8 +126,8 @@ maintenanceRouter.post("/", requireRoles(...managers), async (req, res, next) =>
         if (productionConflict) return { conflict: { code: "PRODUCTION_SCHEDULE_CONFLICT", message: "An active production schedule already reserves this asset during the requested downtime window.", conflictingOrder: (productionConflict.productionOrderId as unknown as { orderNumber?: string })?.orderNumber } } as const;
       }
       const [created] = await MaintenanceWorkOrder.create([{
-        ...input, organizationId: req.auth!.organizationId, requestedBy: req.auth!.userId,
-        ...(input.assignedTechnicianId ? { status: "assigned", assignedAt: new Date() } : {})
+        ...omitUndefined(input), organizationId: req.auth!.organizationId, requestedBy: req.auth!.userId,
+        ...(input.assignedTechnicianId ? { status: "assigned" as const, assignedAt: new Date() } : {})
       }], { session });
       if (!created) throw new Error("Maintenance work order creation returned no document.");
       await MaintenanceEvent.create([{
