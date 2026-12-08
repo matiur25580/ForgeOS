@@ -1,4 +1,5 @@
 import { Router } from "express";
+import { omitUndefined } from "../utils/omit-undefined.js";
 import { Types } from "mongoose";
 import { authenticate, requireRoles } from "../middleware/auth.middleware.js";
 import { Material } from "../models/material.model.js";
@@ -53,7 +54,7 @@ materialRouter.post("/", requireRoles(...materialManagers), async (req, res, nex
     const input = createMaterialSchema.parse(req.body);
     const material = await withMongoTransaction(async session => {
       const [created] = await Material.create([{
-        ...input, organizationId: req.auth!.organizationId,
+        ...omitUndefined(input), organizationId: req.auth!.organizationId,
         createdBy: req.auth!.userId, updatedBy: req.auth!.userId
       }], { session });
       if (!created) throw new Error("Material creation returned no document.");
