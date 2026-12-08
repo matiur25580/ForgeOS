@@ -51,7 +51,7 @@ productionRouter.post("/", requireRoles(...writers), async (req, res, next) => {
     const order = await withMongoTransaction(async session => {
       const [created] = await ProductionOrder.create([{
         ...omitUndefined(input), organizationId: req.auth!.organizationId, createdBy: req.auth!.userId, updatedBy: req.auth!.userId,
-        routing: input.routing.map((step, index) => ({ ...omitUndefined(step), status: (index === 0 ? "ready" : "pending") as const }))
+        routing: input.routing.map((step, index) => ({ ...omitUndefined(step), status: index === 0 ? ("ready" as const) : ("pending" as const) }))
       }], { session });
       if (!created) throw new Error("Production order creation returned no document.");
       await ProductionEvent.create([{ organizationId: req.auth!.organizationId, productionOrderId: created._id, actorUserId: req.auth!.userId, type: "order.created", toStatus: "draft", details: { orderNumber: created.orderNumber, plannedQuantity: created.plannedQuantity, skuCode: created.skuCode } }], { session });
