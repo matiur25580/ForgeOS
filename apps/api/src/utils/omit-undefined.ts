@@ -3,7 +3,9 @@ type WithoutUndefined<T> =
     ? { [K in keyof T]: WithoutUndefined<T[K]> }
     : T extends Date
       ? T
-      : T extends object
+      : T extends { readonly _bsontype: string }
+        ? T
+        : T extends object
         ? {
             [K in keyof T as undefined extends T[K] ? never : K]: WithoutUndefined<T[K]>;
           } & {
