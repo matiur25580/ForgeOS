@@ -1,4 +1,5 @@
 import { Router } from "express";
+import { omitUndefined } from "../utils/omit-undefined.js";
 import { appendAuditEntry, withMongoTransaction } from "../services/audit-ledger.service.js";
 import { Types } from "mongoose";
 import { authenticate, requireRoles } from "../middleware/auth.middleware.js";
@@ -39,7 +40,7 @@ qualityRouter.post("/plans", requireRoles(...managers), async (req, res, next) =
     const input = createQualityPlanSchema.parse(req.body);
     const plant = await Plant.findOne({ _id: input.plantId, organizationId: req.auth!.organizationId, status: "active" }).select("_id").lean();
     if (!plant) { res.status(404).json({ success: false, error: { code: "PLANT_NOT_FOUND", message: "An active plant in this organization is required." } }); return; }
-    const plan = await QualityPlan.create({ ...input, organizationId: req.auth!.organizationId, createdBy: req.auth!.userId, updatedBy: req.auth!.userId });
+    const plan = await QualityPlan.create({ ...omitUndefined(input), organizationId: req.auth!.organizationId, createdBy: req.auth!.userId, updatedBy: req.auth!.userId });
     res.status(201).json({ success: true, data: { plan } });
   } catch (error) { next(error); }
 });
@@ -93,7 +94,7 @@ qualityRouter.post("/inspections", requireRoles(...inspectors), async (req, res,
     if (missingRequired.length) { res.status(400).json({ success: false, error: { code: "REQUIRED_CHECKS_MISSING", message: "Every required plan check must be recorded before creating an inspection." } }); return; }
     const inspection = await withMongoTransaction(async session => {
       const [created] = await QualityInspection.create([{
-        ...input, organizationId: req.auth!.organizationId, plantId: plan.plantId,
+        ...omitUndefined(input), organizationId: req.auth!.organizationId, plantId: plan.plantId,
         planVersion: plan.version, inspectedBy: req.auth!.userId
       }], { session });
       if (!created) throw new Error("Quality inspection creation returned no document.");
@@ -116,16 +117,16 @@ qualityRouter.patch("/inspections/:inspectionId/complete", requireRoles(...inspe
     const completion = await withMongoTransaction(async session => {
       inspection.status = "completed"; inspection.overallOutcome = failed.length ? "fail" : "pass"; inspection.completedAt = new Date();
       await inspection.save({ session });
-      const nonConformances = [];
+      const nonConformances: Array<{ _id: Types.ObjectId }> = [];
       for (const result of failed) {
         const check = plan.checks.find(item => item.code === result.checkCode);
-        const [nc] = await NonConformance.create([{
+        const [nc] = await NonConformance.create(omitUndefined([{
           organizationId: req.auth!.organizationId, plantId: inspection.plantId,
           inspectionId: inspection._id, productionOrderId: inspection.productionOrderId,
           assetId: inspection.assetId, ncNumber: `${inspection.inspectionNumber}-${result.checkCode}`.slice(0, 40),
           checkCode: result.checkCode, description: result.note || `Failed inspection check: ${check?.name ?? result.checkCode}`,
           severity: "major", raisedBy: req.auth!.userId
-        }], { session });
+        }]), { session });
         if (nc) nonConformances.push(nc);
       }
       await appendAuditEntry({ organizationId: req.auth!.organizationId, actorUserId: req.auth!.userId, action: "quality_inspection.completed", resourceType: "quality_inspection", resourceId: String(inspection._id), requestId: req.requestId, metadata: { overallOutcome: failed.length ? "fail" : "pass", nonConformanceCount: failed.length } }, session);
@@ -196,7 +197,7 @@ qualityRouter.post("/corrective-actions", requireRoles(...managers), async (req,
     if (!nc) { res.status(404).json({ success: false, error: { code: "NON_CONFORMANCE_NOT_FOUND", message: "An open non-conformance in this organization is required." } }); return; }
     const member = await Membership.findOne({ userId: input.assignedTo, organizationId: req.auth!.organizationId, status: "active" }).select("_id").lean();
     if (!member) { res.status(400).json({ success: false, error: { code: "ASSIGNEE_NOT_IN_TENANT", message: "The action assignee must be an active member of this organization." } }); return; }
-    const action = await CorrectiveAction.create({ ...input, organizationId: req.auth!.organizationId, plantId: nc.plantId, createdBy: req.auth!.userId });
+    const action = await CorrectiveAction.create({ ...omitUndefined(input), organizationId: req.auth!.organizationId, plantId: nc.plantId, createdBy: req.auth!.userId });
     res.status(201).json({ success: true, data: { correctiveAction: action } });
   } catch (error) { next(error); }
 });
