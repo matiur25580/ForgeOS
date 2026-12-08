@@ -261,8 +261,8 @@ maintenanceRouter.post("/:workOrderId/downtime/start", requireRoles(...workers),
     await withMongoTransaction(async session => {
       await Promise.all([workOrder.save({ session }), asset.save({ session })]);
       await Promise.all([
-        MaintenanceEvent.create([{ organizationId: req.auth!.organizationId, workOrderId: workOrder._id, assetId: asset._id, actorUserId: req.auth!.userId, type: "downtime.started", details: { reason } }], { session }),
-        AssetEvent.create([{ organizationId: req.auth!.organizationId, assetId: asset._id, actorUserId: req.auth!.userId, type: "asset.status_changed", fromStatus: workOrder.assetStatusBeforeDowntime, toStatus: "maintenance", changes: ["maintenanceDowntimeStarted"] }], { session })
+        MaintenanceEvent.create(omitUndefined([{ organizationId: req.auth!.organizationId, workOrderId: workOrder._id, assetId: asset._id, actorUserId: req.auth!.userId, type: "downtime.started", details: { reason } }]), { session }),
+        AssetEvent.create(omitUndefined([{ organizationId: req.auth!.organizationId, assetId: asset._id, actorUserId: req.auth!.userId, type: "asset.status_changed", fromStatus: workOrder.assetStatusBeforeDowntime, toStatus: "maintenance", changes: ["maintenanceDowntimeStarted"] }]), { session })
       ]);
       await appendAuditEntry({ organizationId: req.auth!.organizationId, actorUserId: req.auth!.userId, action: "maintenance_downtime.started", resourceType: "maintenance_work_order", resourceId: String(workOrder._id), requestId: req.requestId, metadata: { assetId: String(asset._id), assetFromStatus: workOrder.assetStatusBeforeDowntime ?? "unknown", assetToStatus: "maintenance" } }, session);
     });
