@@ -186,7 +186,7 @@ inventoryRouter.post("/lots/:lotId/transactions", requireRoles(...stockOperators
       if (nextQuantity === 0) lot.status = "depleted";
       else if (lot.status === "depleted") lot.status = "active";
       await lot.save({ session });
-      const [movement] = await InventoryMovement.create([{
+      const [movement] = await InventoryMovement.create(omitUndefined([{
         organizationId: req.auth!.organizationId, plantId: lot.plantId, materialId: lot.materialId,
         lotId: lot._id, ...(input.type === "issue" && input.productionOrderId ? { productionOrderId: input.productionOrderId } : {}),
         actorUserId: req.auth!.userId, type, quantityDelta: delta, quantityAfter: nextQuantity,
