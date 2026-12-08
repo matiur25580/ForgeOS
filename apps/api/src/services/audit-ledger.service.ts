@@ -1,4 +1,5 @@
 import { createHash } from "node:crypto";
+import { omitUndefined } from "../utils/omit-undefined.js";
 import mongoose, { type ClientSession } from "mongoose";
 import { AuditLedgerEntry, AuditLedgerHead } from "../models/audit-ledger.model.js";
 import { AuditOutbox } from "../models/audit-outbox.model.js";
@@ -83,11 +84,11 @@ export async function appendAuditEntry(input: AuditInput, session: ClientSession
     previousHash: head.lastHash
   };
   const hash = calculateAuditHash(payload);
-  await AuditLedgerEntry.create([{
+  await AuditLedgerEntry.create(omitUndefined([{
     organizationId, sequence, actorUserId, action: input.action, resourceType: input.resourceType,
     resourceId: input.resourceId, requestId: input.requestId, occurredAt, metadata,
     previousHash: head.lastHash, hash
-  }], { session });
+  }]), { session });
   await AuditOutbox.create([{
     organizationId,
     eventId: `audit:${String(organizationId)}:${sequence}`,
