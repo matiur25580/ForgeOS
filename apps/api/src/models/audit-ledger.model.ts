@@ -22,9 +22,10 @@ const auditLedgerEntrySchema = new Schema({
 }, { timestamps: { createdAt: true, updatedAt: false }, versionKey: false });
 auditLedgerEntrySchema.index({ organizationId: 1, sequence: 1 }, { unique: true });
 auditLedgerEntrySchema.index({ organizationId: 1, occurredAt: -1, sequence: -1 });
-auditLedgerEntrySchema.pre("save", function (next) {
-  if (!this.isNew) return next(new Error("Audit ledger entries are append-only."));
-  next();
+auditLedgerEntrySchema.pre("save", function () {
+  if (!this.isNew) {
+    throw new Error("Audit ledger entries are append-only.");
+  }
 });
 for (const operation of ["updateOne", "updateMany", "findOneAndUpdate", "findOneAndDelete", "deleteOne", "deleteMany", "replaceOne"] as const) {
   auditLedgerEntrySchema.pre(operation, function () {
