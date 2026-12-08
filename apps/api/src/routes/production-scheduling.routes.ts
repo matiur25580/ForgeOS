@@ -1,4 +1,5 @@
 import { Router } from "express";
+import { omitUndefined } from "../utils/omit-undefined.js";
 import { Types, type ClientSession } from "mongoose";
 import { authenticate, requireRoles } from "../middleware/auth.middleware.js";
 import { Asset } from "../models/asset.model.js";
@@ -111,12 +112,12 @@ productionSchedulingRouter.post("/", requireRoles(...writers), async (req, res, 
       if (conflict) return { conflict: { code: "RESOURCE_SCHEDULE_CONFLICT", message: "The selected resource is already scheduled during this time window.", conflictingOrder: (conflict.productionOrderId as unknown as { orderNumber?: string })?.orderNumber } } as const;
       const duplicate = await ProductionSchedule.findOne({ organizationId, productionOrderId: orderId, operationId }).session(session).lean();
       if (duplicate) return { conflict: { code: "OPERATION_ALREADY_SCHEDULED", message: "This operation already has a schedule. Update its existing schedule instead." } } as const;
-      const [created] = await ProductionSchedule.create([{
+      const [created] = await ProductionSchedule.create(omitUndefined([{
         organizationId, plantId, productionOrderId: orderId, operationId, resourceType: input.resourceType,
         ...(assetId ? { assetId } : { workCellCode: input.workCellCode }),
         scheduledStartAt: input.scheduledStartAt, scheduledEndAt, durationMinutes: input.durationMinutes,
         ...(input.notes ? { notes: input.notes } : {}), createdBy: req.auth!.userId, updatedBy: req.auth!.userId
-      }], { session });
+      }]), { session });
       if (!created) throw new Error("Production schedule creation returned no document.");
       await appendAuditEntry({ organizationId: req.auth!.organizationId, actorUserId: req.auth!.userId, action: "production_schedule.created", resourceType: "production_schedule", resourceId: String(created._id), requestId: req.requestId, metadata: { productionOrderId: String(orderId), resourceType: input.resourceType, scheduledStartAt: input.scheduledStartAt.toISOString(), scheduledEndAt: scheduledEndAt.toISOString() } }, session);
       return { schedule: created } as const;

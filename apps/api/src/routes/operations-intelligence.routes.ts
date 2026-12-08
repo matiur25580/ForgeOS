@@ -36,11 +36,11 @@ operationsIntelligenceRouter.get("/dashboard", async (req, res, next) => {
         { $group: { _id: { $dateToString: { format: "%Y-%m-%d", date: "$createdAt", timezone: "UTC" } }, good: { $sum: { $ifNull: ["$quantity.good", 0] } }, scrap: { $sum: { $ifNull: ["$quantity.scrap", 0] } } } },
         { $sort: { _id: 1 } }
       ]),
-      Promise.all(["draft", "released", "in_progress", "completed", "cancelled"].map(async status => ({ status, count: await ProductionOrder.countDocuments({ ...scope, status }) }))),
+      Promise.all((["draft", "released", "in_progress", "completed", "cancelled"] as const).map(async status => ({ status, count: await ProductionOrder.countDocuments({ ...scope, status }) }))),
       MaintenanceWorkOrder.find({ ...scope, "downtimeIntervals.startedAt": { $lt: end }, $or: [{ "downtimeIntervals.endedAt": null }, { "downtimeIntervals.endedAt": { $gte: start } }] }).select("downtimeIntervals").lean(),
       QualityInspection.find({ ...scope, status: "completed", completedAt: { $gte: start, $lte: end } }).select("overallOutcome").lean(),
-      Promise.all(["open", "under_review", "dispositioned", "closed"].map(async status => ({ status, count: await NonConformance.countDocuments({ ...scope, status, createdAt: { $gte: start, $lte: end } }) }))),
-      Asset.countDocuments({ ...scope, status: { $in: ["operational", "standby", "maintenance"] } }),
+      Promise.all((["open", "under_review", "dispositioned", "closed"] as const).map(async status => ({ status, count: await NonConformance.countDocuments({ ...scope, status, createdAt: { $gte: start, $lte: end } }) }))),
+      Asset.countDocuments({ ...scope, status: { $in: ["operational", "standby", "maintenance"] as const } }),
       Plant.countDocuments({ organizationId })
     ]);
     const dailyOutput = buildDailyOutput(start, end, dailyRows);

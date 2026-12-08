@@ -12,7 +12,7 @@ import { replaceWorkforceProfileSchema, technicianCapacityQuerySchema, workforce
 export const workforceRouter = Router();
 workforceRouter.use(authenticate);
 const managers = ["owner", "admin", "plant_manager", "maintenance_manager"];
-const technicianRoles = ["maintenance_technician", "maintenance_manager"];
+const technicianRoles = ["maintenance_technician", "maintenance_manager"] as const;
 
 workforceRouter.get("/", requireRoles(...managers), async (req, res, next) => {
   try {

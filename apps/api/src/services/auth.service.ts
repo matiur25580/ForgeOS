@@ -1,7 +1,7 @@
 import {createHash,randomBytes,randomUUID} from "node:crypto";
 import mongoose,{Types} from "mongoose";
 import {env} from "../config/env.js";
-import {Membership} from "../models/membership.model.js";
+import {Membership,ORGANIZATION_ROLES} from "../models/membership.model.js";
 import {Organization} from "../models/organization.model.js";
 import {Session} from "../models/session.model.js";
 import {User} from "../models/user.model.js";
@@ -94,7 +94,7 @@ export async function createOrganization(userId:string,name:string,slugInput:str
  try{await db.withTransaction(async()=>{const [org]=await Organization.create([{name,slug}],{session:db});if(!org)fail(500,"ORGANIZATION_CREATE_FAILED","Organization could not be created.");await Membership.create([{userId,organizationId:org._id,role:"owner",status:"active"}],{session:db});organization=org;});}finally{await db.endSession();}
  return organization;
 }
-export async function addOrganizationMember(organizationId:string,actorRole:string,email:string,role:string){
+export async function addOrganizationMember(organizationId:string,actorRole:string,email:string,role:(typeof ORGANIZATION_ROLES)[number]){
  if(actorRole!=="owner"&&actorRole!=="admin")fail(403,"MEMBERSHIP_ADMIN_REQUIRED","Only organization owners and admins can add members.");
  if(role==="owner"&&actorRole!=="owner")fail(403,"OWNER_ASSIGNMENT_RESTRICTED","Only an existing owner can grant the owner role.");
  const user=await User.findOne({email:email.toLowerCase(),status:"active"}).select("_id email firstName lastName");

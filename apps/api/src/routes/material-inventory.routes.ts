@@ -1,4 +1,5 @@
 import { Router } from "express";
+import { omitUndefined } from "../utils/omit-undefined.js";
 import { Types } from "mongoose";
 import { authenticate, requireRoles } from "../middleware/auth.middleware.js";
 import { Material } from "../models/material.model.js";
@@ -53,7 +54,7 @@ materialRouter.post("/", requireRoles(...materialManagers), async (req, res, nex
     const input = createMaterialSchema.parse(req.body);
     const material = await withMongoTransaction(async session => {
       const [created] = await Material.create([{
-        ...input, organizationId: req.auth!.organizationId,
+        ...omitUndefined(input), organizationId: req.auth!.organizationId,
         createdBy: req.auth!.userId, updatedBy: req.auth!.userId
       }], { session });
       if (!created) throw new Error("Material creation returned no document.");
@@ -129,18 +130,18 @@ inventoryRouter.post("/receipts", requireRoles(...stockManagers), async (req, re
         Material.findOne({ _id: new Types.ObjectId(input.materialId), organizationId: req.auth!.organizationId, status: "active" }).session(session).lean()
       ]);
       if (!plant || !material) return { unavailable: true as const };
-      const [lot] = await InventoryLot.create([{
+      const [lot] = await InventoryLot.create(omitUndefined([{
         organizationId: req.auth!.organizationId, plantId: plant._id, materialId: material._id,
         lotCode: input.lotCode, supplierName: input.supplierName, supplierLotCode: input.supplierLotCode,
         expiryDate: input.expiryDate, receivedAt: new Date(), receivedQuantity: input.quantity,
         onHandQuantity: input.quantity, status: "active", createdBy: req.auth!.userId
-      }], { session });
+      }]), { session });
       if (!lot) throw new Error("Inventory lot creation returned no document.");
-      const [movement] = await InventoryMovement.create([{
+      const [movement] = await InventoryMovement.create(omitUndefined([{
         organizationId: req.auth!.organizationId, plantId: plant._id, materialId: material._id,
         lotId: lot._id, actorUserId: req.auth!.userId, type: "receipt",
         quantityDelta: input.quantity, quantityAfter: input.quantity, reference: input.reference
-      }], { session });
+      }]), { session });
       if (!movement) throw new Error("Inventory receipt movement creation returned no document.");
       await appendAuditEntry({
         organizationId: req.auth!.organizationId, actorUserId: req.auth!.userId,
@@ -185,12 +186,12 @@ inventoryRouter.post("/lots/:lotId/transactions", requireRoles(...stockOperators
       if (nextQuantity === 0) lot.status = "depleted";
       else if (lot.status === "depleted") lot.status = "active";
       await lot.save({ session });
-      const [movement] = await InventoryMovement.create([{
+      const [movement] = await InventoryMovement.create(omitUndefined([{
         organizationId: req.auth!.organizationId, plantId: lot.plantId, materialId: lot.materialId,
-        lotId: lot._id, productionOrderId: input.type === "issue" ? input.productionOrderId : undefined,
+        lotId: lot._id, ...(input.type === "issue" && input.productionOrderId ? { productionOrderId: input.productionOrderId } : {}),
         actorUserId: req.auth!.userId, type, quantityDelta: delta, quantityAfter: nextQuantity,
         reason: input.reason, reference: input.reference
-      }], { session });
+      }]), { session });
       if (!movement) throw new Error("Inventory movement creation returned no document.");
       await appendAuditEntry({
         organizationId: req.auth!.organizationId, actorUserId: req.auth!.userId,
