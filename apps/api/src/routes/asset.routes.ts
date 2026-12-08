@@ -1,4 +1,5 @@
 import { Router } from "express";
+import { omitUndefined } from "../utils/omit-undefined.js";
 import { appendAuditEntry, withMongoTransaction } from "../services/audit-ledger.service.js";
 import { Types } from "mongoose";
 import { authenticate, requireRoles } from "../middleware/auth.middleware.js";
@@ -43,7 +44,7 @@ assetRouter.post("/", requireRoles(...writers), async (req, res, next) => { try 
   if (input.productionLineCode && !plant.productionLines.some(line => line.code === input.productionLineCode)) { res.status(400).json({ success: false, error: { code: "PRODUCTION_LINE_NOT_FOUND", message: "The selected production line does not belong to this plant." } }); return; }
   if (input.workCellCode && !plant.productionLines.some(line => line.workCells.some(cell => cell.code === input.workCellCode))) { res.status(400).json({ success: false, error: { code: "WORK_CELL_NOT_FOUND", message: "The selected work cell does not belong to this plant." } }); return; }
   const asset = await withMongoTransaction(async session => {
-    const [created] = await Asset.create([{ ...input, organizationId: req.auth!.organizationId, createdBy: req.auth!.userId, updatedBy: req.auth!.userId }], { session });
+    const [created] = await Asset.create([{ ...omitUndefined(input), organizationId: req.auth!.organizationId, createdBy: req.auth!.userId, updatedBy: req.auth!.userId }], { session });
     if (!created) throw new Error("Asset creation returned no document.");
     await AssetEvent.create([{ organizationId: req.auth!.organizationId, assetId: created._id, actorUserId: req.auth!.userId, type: "asset.created", toStatus: created.status }], { session });
     await appendAuditEntry({ organizationId: req.auth!.organizationId, actorUserId: req.auth!.userId, action: "asset.created", resourceType: "asset", resourceId: String(created._id), requestId: req.requestId, metadata: { status: created.status, category: created.category, criticality: created.criticality } }, session);
