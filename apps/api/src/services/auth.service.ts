@@ -94,7 +94,7 @@ export async function createOrganization(userId:string,name:string,slugInput:str
  try{await db.withTransaction(async()=>{const [org]=await Organization.create([{name,slug}],{session:db});if(!org)fail(500,"ORGANIZATION_CREATE_FAILED","Organization could not be created.");await Membership.create([{userId,organizationId:org._id,role:"owner",status:"active"}],{session:db});organization=org;});}finally{await db.endSession();}
  return organization;
 }
-export async function addOrganizationMember(organizationId:string,actorRole:(typeof ORGANIZATION_ROLES)[number],email:string,role:(typeof ORGANIZATION_ROLES)[number]){
+export async function addOrganizationMember(organizationId:string,actorRole:string,email:string,role:(typeof ORGANIZATION_ROLES)[number]){
  if(actorRole!=="owner"&&actorRole!=="admin")fail(403,"MEMBERSHIP_ADMIN_REQUIRED","Only organization owners and admins can add members.");
  if(role==="owner"&&actorRole!=="owner")fail(403,"OWNER_ASSIGNMENT_RESTRICTED","Only an existing owner can grant the owner role.");
  const user=await User.findOne({email:email.toLowerCase(),status:"active"}).select("_id email firstName lastName");
