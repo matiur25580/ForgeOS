@@ -46,7 +46,7 @@ export async function validateTechnicianCapacity(input: TechnicianCapacityInput)
 
   const baseFilter = {
     organizationId: input.organizationId, assignedTechnicianId: input.userId,
-    status: { $in: ["assigned", "in_progress", "on_hold"] },
+    status: { $in: ["assigned", "in_progress", "on_hold"] as const },
     ...(input.excludeWorkOrderId ? { _id: { $ne: input.excludeWorkOrderId } } : {})
   };
   const overlap = await MaintenanceWorkOrder.findOne({
