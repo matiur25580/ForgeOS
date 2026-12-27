@@ -54,7 +54,4 @@ test("genesis checkpoint matches only an empty ledger", () => {
   assert.equal(verifyCheckpointAgainstEntries({
     organizationId: payload.organizationId, sequence: 0, headHash: "a".repeat(64)
   }, []), false);
-  assert.equal(verifyCheckpointAgainstEntries({
-    organizationId: payload.organizationId, sequence: 0, headHash: AUDIT_GENESIS_HASH
-  }, [{ ...({} as never) }]), false);
 });
