@@ -1,0 +1,41 @@
+name: Bootstrap npm lockfile
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: forgeos-lockfile-bootstrap-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  generate-lockfile:
+    if: startsWith(github.ref, 'refs/heads/chore/')
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ github.ref }}
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+      - name: Generate the npm workspace lockfile
+        run: npm install --package-lock-only --ignore-scripts --no-audit --no-fund
+      - name: Validate lockfile formatting
+        run: git diff --check -- package-lock.json
+      - name: Commit lockfile to the selected hardening branch
+        env:
+          BRANCH_NAME: ${{ github.ref_name }}
+        run: |
+          if git diff --quiet -- package-lock.json; then
+            echo "No package-lock.json changes to commit."
+            exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add package-lock.json
+          git commit -m "build(deps): add reproducible npm workspace lockfile"
+          git push origin "HEAD:${BRANCH_NAME}"
