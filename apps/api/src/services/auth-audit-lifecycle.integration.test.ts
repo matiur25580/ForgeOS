@@ -58,7 +58,28 @@ test("authentication lifecycle and security revocations are atomically audited",
   userIds.push(registered.user.id);
   organizationIds.push(registered.organization.id);
 
+  const peer = await register({
+    email: `auth-audit-peer-${unique}@example.test`, password, firstName: "Audit", lastName: "Peer",
+    organizationName: `Auth Audit Peer ${unique}`, organizationSlug: `auth-peer-${unique.slice(0, 8)}`
+  }, meta, `peer-register-${unique}`);
+  userIds.push(peer.user.id);
+  organizationIds.push(peer.organization.id);
+
   const loggedIn = await login({ email, password, organizationSlug: registered.organization.slug }, meta, `login-${unique}`);
+  const sourceSession = await Session.findById(loggedIn.sessionId).select("+refreshTokenHash").lean();
+  assert.ok(sourceSession);
+  // Simulate a colliding token-family identifier in another tenant. Revocation
+  // must still be constrained by both user and organization ownership.
+  await Session.create({
+    userId: peer.user.id,
+    organizationId: peer.organization.id,
+    refreshTokenHash: `cross-tenant-shadow-${unique}`,
+    tokenFamily: sourceSession.tokenFamily,
+    expiresAt: new Date(Date.now() + 86_400_000),
+    revokedAt: null,
+    ipAddress: "127.0.0.1",
+    userAgent: "cross-tenant revocation regression"
+  });
   const refreshed = await rotateSession(loggedIn.refreshToken, meta, `refresh-${unique}`);
   await revokeRefreshToken(refreshed.refreshToken, `logout-${unique}`);
 
@@ -66,6 +87,10 @@ test("authentication lifecycle and security revocations are atomically audited",
     rotateSession(loggedIn.refreshToken, meta, `reuse-${unique}`),
     { code: "REFRESH_TOKEN_REUSE" }
   );
+  assert.equal(await Session.countDocuments({
+    userId: peer.user.id, organizationId: peer.organization.id,
+    tokenFamily: sourceSession.tokenFamily, revokedAt: null
+  }), 1, "replay revocation must not affect a different tenant or user even if tokenFamily collides");
 
   const expiredLogin = await login({ email, password, organizationSlug: registered.organization.slug }, meta, `expired-login-${unique}`);
   await Session.updateOne({ _id: expiredLogin.sessionId }, { $set: { expiresAt: new Date(Date.now() - 1_000) } });
