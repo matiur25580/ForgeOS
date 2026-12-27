@@ -41,7 +41,7 @@ after(async () => {
         QualityInspection.deleteMany({ organizationId }),
         NonConformance.deleteMany({ organizationId }),
         CorrectiveAction.deleteMany({ organizationId }),
-        AuditLedgerEntry.collection.deleteMany({ organizationId }),
+        AuditLedgerEntry.collection.deleteMany({ organizationId: new mongoose.Types.ObjectId(organizationId) }),
         AuditLedgerHead.deleteMany({ organizationId }),
         AuditOutbox.deleteMany({ organizationId })
       ]);
