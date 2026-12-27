@@ -32,7 +32,7 @@
 
 ## Remaining production gates — not claimed as complete
 1. MongoDB-backed integration tests for cross-tenant isolation and concurrency across all resource routes.
-2. Transactional coupling of every business mutation and its event/audit writes; several maintenance and quality paths still have multi-document partial-failure windows.
+2. Extend transactional audit coverage to organization/member administration and authentication/session lifecycle events; quality-plan, non-conformance and corrective-action lifecycle writes are now coupled to the tenant ledger.
 3. A durable, externally retained, tamper-evident audit ledger and independent verification process; existing domain event collections are not cryptographically immutable.
 4. Keep `package-lock.json` synchronized with workspace manifest changes; use `npm install` to intentionally update it during dependency changes and `npm ci` for clean CI/release installs.
 5. Deployment-specific secret management, TLS termination, WAF/network policy, least-privilege database credentials, backups and tested restore drills.
