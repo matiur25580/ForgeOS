@@ -26,7 +26,7 @@ const transitions: Record<string, string[]> = {
 };
 
 async function activeTechnician(userId: string, organizationId: string) {
-  return Membership.findOne({ userId, organizationId, status: "active", role: { $in: ["maintenance_technician", "maintenance_manager"] } }).select("_id").lean();
+  return Membership.findOne({ userId: new Types.ObjectId(userId), organizationId: new Types.ObjectId(organizationId), status: "active", role: { $in: ["maintenance_technician", "maintenance_manager"] } }).select("_id").lean();
 }
 
 maintenanceRouter.get("/technicians", requireRoles(...managers), async (_req, res, next) => {
@@ -61,30 +61,32 @@ maintenanceRouter.get("/", async (req, res, next) => {
 maintenanceRouter.post("/", requireRoles(...managers), async (req, res, next) => {
   try {
     const input = createMaintenanceWorkOrderSchema.parse(req.body);
+    const organizationId = new Types.ObjectId(req.auth!.organizationId);
+    const plantId = new Types.ObjectId(input.plantId);
+    const assetId = new Types.ObjectId(input.assetId);
+    const downtimeStart = input.plannedDowntimeStartAt ? new Date(input.plannedDowntimeStartAt.getTime()) : undefined;
+    const downtimeEnd = input.plannedDowntimeEndAt ? new Date(input.plannedDowntimeEndAt.getTime()) : undefined;
     const [plant, asset] = await Promise.all([
-      Plant.findOne({ _id: input.plantId, organizationId: req.auth!.organizationId, status: "active" }).select("_id").lean(),
-      Asset.findOne({ _id: input.assetId, plantId: input.plantId, organizationId: req.auth!.organizationId }).select("_id status").lean()
+      Plant.findOne({ _id: plantId, organizationId, status: "active" }).select("_id").lean(),
+      Asset.findOne({ _id: assetId, plantId, organizationId }).select("_id status").lean()
     ]);
     if (!plant || !asset) { res.status(404).json({ success: false, error: { code: "PLANT_OR_ASSET_NOT_FOUND", message: "The plant and asset must both belong to this organization." } }); return; }
     if (["decommissioned", "commissioning"].includes(asset.status)) { res.status(409).json({ success: false, error: { code: "ASSET_NOT_MAINTAINABLE", message: "The asset is not in a maintainable lifecycle state." } }); return; }
     if (input.assignedTechnicianId && !await activeTechnician(input.assignedTechnicianId, req.auth!.organizationId)) { res.status(400).json({ success: false, error: { code: "TECHNICIAN_NOT_ELIGIBLE", message: "Assigned user must be an active maintenance technician or manager in this organization." } }); return; }
-    if (input.plannedDowntimeStartAt && input.plannedDowntimeEndAt) {
-      const organizationId = new Types.ObjectId(req.auth!.organizationId);
-      const plantId = new Types.ObjectId(input.plantId);
-      const assetId = new Types.ObjectId(input.assetId);
+    if (downtimeStart && downtimeEnd) {
       const [maintenanceConflict, productionConflict] = await Promise.all([
         MaintenanceWorkOrder.findOne({
           organizationId, assetId,
           status: { $in: ["requested", "assigned", "in_progress", "on_hold"] },
           $or: [
-            { plannedDowntimeStartAt: { $lt: input.plannedDowntimeEndAt }, plannedDowntimeEndAt: { $gt: input.plannedDowntimeStartAt } },
-            { downtimeIntervals: { $elemMatch: { startedAt: { $lt: input.plannedDowntimeEndAt }, endedAt: { $exists: false } } } }
+            { plannedDowntimeStartAt: { $lt: downtimeEnd }, plannedDowntimeEndAt: { $gt: downtimeStart } },
+            { downtimeIntervals: { $elemMatch: { startedAt: { $lt: downtimeEnd }, endedAt: { $exists: false } } } }
           ]
         }).select("workOrderNumber").lean(),
         ProductionSchedule.findOne({
           organizationId, plantId, assetId,
           status: { $in: ["planned", "published"] },
-          scheduledStartAt: { $lt: input.plannedDowntimeEndAt }, scheduledEndAt: { $gt: input.plannedDowntimeStartAt }
+          scheduledStartAt: { $lt: downtimeEnd }, scheduledEndAt: { $gt: downtimeStart }
         }).select("productionOrderId").populate("productionOrderId", "orderNumber").lean()
       ]);
       if (maintenanceConflict) { res.status(409).json({ success: false, error: { code: "MAINTENANCE_WINDOW_CONFLICT", message: "Another active maintenance work order already reserves this asset during the requested downtime window.", conflictingWorkOrder: maintenanceConflict.workOrderNumber } }); return; }
@@ -93,7 +95,7 @@ maintenanceRouter.post("/", requireRoles(...managers), async (req, res, next) =>
     const result = await withMongoTransaction(async session => {
       if (input.assignedTechnicianId && input.scheduledWorkStartAt && input.scheduledWorkEndAt && input.estimatedEffortMinutes !== undefined) {
         const eligibleMember = await Membership.findOne({
-          userId: input.assignedTechnicianId, organizationId: req.auth!.organizationId,
+          userId: new Types.ObjectId(input.assignedTechnicianId), organizationId,
           status: "active", role: { $in: ["maintenance_technician", "maintenance_manager"] }
         }).session(session).select("_id").lean();
         if (!eligibleMember) return { capacityConflict: { code: "TECHNICIAN_NOT_ELIGIBLE", message: "Assigned user must remain an active maintenance technician or manager in this organization." } } as const;
@@ -107,14 +109,7 @@ maintenanceRouter.post("/", requireRoles(...managers), async (req, res, next) =>
       // Recheck downtime and production reservations in the same transaction as
       // the write. The tenant audit-ledger head provides a shared write-conflict
       // point across scheduling and maintenance mutations.
-      if (input.plannedDowntimeStartAt && input.plannedDowntimeEndAt) {
-        // Re-materialize validated scalar dates and identifiers into concrete
-        // BSON-safe values before they enter MongoDB query filters.
-        const downtimeStart = new Date(input.plannedDowntimeStartAt.getTime());
-        const downtimeEnd = new Date(input.plannedDowntimeEndAt.getTime());
-        const organizationId = new Types.ObjectId(req.auth!.organizationId);
-        const assetId = new Types.ObjectId(input.assetId);
-        const plantId = new Types.ObjectId(input.plantId);
+      if (downtimeStart && downtimeEnd) {
         const maintenanceConflict = await MaintenanceWorkOrder.findOne({
           organizationId, assetId,
           status: { $in: ["requested", "assigned", "in_progress", "on_hold"] },
