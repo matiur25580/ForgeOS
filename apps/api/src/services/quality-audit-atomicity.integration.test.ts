@@ -41,7 +41,7 @@ after(async () => {
         QualityInspection.deleteMany({ organizationId }),
         NonConformance.deleteMany({ organizationId }),
         CorrectiveAction.deleteMany({ organizationId }),
-        AuditLedgerEntry.deleteMany({ organizationId }),
+        AuditLedgerEntry.collection.deleteMany({ organizationId }),
         AuditLedgerHead.deleteMany({ organizationId }),
         AuditOutbox.deleteMany({ organizationId })
       ]);
