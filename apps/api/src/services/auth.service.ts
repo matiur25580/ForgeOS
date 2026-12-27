@@ -153,7 +153,7 @@ export async function addOrganizationMember(organizationId:string,actorUserId:st
   await lockOrganizationMembershipWrites(organizationId,db);
   const user=await User.findOne({email:email.toLowerCase(),status:"active"}).session(db).select("_id");
   if(!user)fail(404,"USER_NOT_FOUND","Create the user account before adding them to this organization.");
-  const existing=await Membership.findOne({userId:user._id,organizationId,status:"active"}).session(db).select("_id");
+  const existing=await Membership.findOne({userId:user._id,organizationId}).session(db).select("_id status");
   if(existing)fail(409,"MEMBERSHIP_ALREADY_EXISTS","This user is already an active member of the organization.");
   const [created]=await Membership.create([{userId:user._id,organizationId,role,status:"active"}],{session:db});
   if(!created)fail(500,"MEMBERSHIP_CREATE_FAILED","The organization membership could not be created.");
