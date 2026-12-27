@@ -1,5 +1,6 @@
 import { Router } from "express";
 import { omitUndefined } from "../utils/omit-undefined.js";
+import { escapeRegex } from "../utils/escape-regex.js";
 import { appendAuditEntry, withMongoTransaction } from "../services/audit-ledger.service.js";
 import { Types } from "mongoose";
 import { authenticate, requireRoles } from "../middleware/auth.middleware.js";
@@ -26,7 +27,7 @@ qualityRouter.get("/plans", async (req, res, next) => {
     if (q.plantId) filter.plantId = q.plantId;
     if (q.status) filter.status = q.status;
     if (q.appliesTo) filter.appliesTo = q.appliesTo;
-    if (q.q) filter.$or = [{ planCode: { $regex: q.q, $options: "i" } }, { name: { $regex: q.q, $options: "i" } }];
+    if (q.q) filter.$or = [{ planCode: { $regex: escapeRegex(q.q), $options: "i" } }, { name: { $regex: escapeRegex(q.q), $options: "i" } }];
     const [plans, total] = await Promise.all([
       QualityPlan.find(filter).sort({ updatedAt: -1, _id: 1 }).skip((q.page - 1) * q.limit).limit(q.limit).lean(),
       QualityPlan.countDocuments(filter)
@@ -65,7 +66,7 @@ qualityRouter.get("/inspections", async (req, res, next) => {
     if (q.plantId) filter.plantId = q.plantId;
     if (q.status) filter.status = q.status;
     if (q.productionOrderId) filter.productionOrderId = q.productionOrderId;
-    if (q.q) filter.inspectionNumber = { $regex: q.q, $options: "i" };
+    if (q.q) filter.inspectionNumber = { $regex: escapeRegex(q.q), $options: "i" };
     const [inspections, total] = await Promise.all([
       QualityInspection.find(filter).populate("planId", "planCode name version").populate("productionOrderId", "orderNumber skuCode").sort({ createdAt: -1, _id: 1 }).skip((q.page - 1) * q.limit).limit(q.limit).lean(),
       QualityInspection.countDocuments(filter)
@@ -156,7 +157,7 @@ qualityRouter.get("/non-conformances", async (req, res, next) => {
     if (q.plantId) filter.plantId = q.plantId;
     if (q.status) filter.status = q.status;
     if (q.severity) filter.severity = q.severity;
-    if (q.q) filter.$or = [{ ncNumber: { $regex: q.q, $options: "i" } }, { checkCode: { $regex: q.q, $options: "i" } }];
+    if (q.q) filter.$or = [{ ncNumber: { $regex: escapeRegex(q.q), $options: "i" } }, { checkCode: { $regex: escapeRegex(q.q), $options: "i" } }];
     const [items, total] = await Promise.all([
       NonConformance.find(filter).populate("inspectionId", "inspectionNumber overallOutcome").sort({ createdAt: -1, _id: 1 }).skip((q.page - 1) * q.limit).limit(q.limit).lean(),
       NonConformance.countDocuments(filter)
@@ -219,7 +220,7 @@ qualityRouter.get("/corrective-actions", async (req, res, next) => {
     const filter: Record<string, unknown> = { organizationId: req.auth!.organizationId };
     if (q.plantId) filter.plantId = q.plantId;
     if (q.status) filter.status = q.status;
-    if (q.q) filter.$or = [{ actionNumber: { $regex: q.q, $options: "i" } }, { title: { $regex: q.q, $options: "i" } }];
+    if (q.q) filter.$or = [{ actionNumber: { $regex: escapeRegex(q.q), $options: "i" } }, { title: { $regex: escapeRegex(q.q), $options: "i" } }];
     const [actions, total] = await Promise.all([
       CorrectiveAction.find(filter).populate("nonConformanceId", "ncNumber severity status").populate("assignedTo", "firstName lastName email").sort({ dueAt: 1, _id: 1 }).skip((q.page - 1) * q.limit).limit(q.limit).lean(),
       CorrectiveAction.countDocuments(filter)
