@@ -21,6 +21,7 @@
 - A MongoDB replica-set integration test races two refresh requests using the same refresh token and asserts that no more than one rotation succeeds, the original session is revoked, and multiple active replacements cannot be left behind. The test runs in CI when `FORGEOS_MONGODB_INTEGRATION_URI` is configured.
 - A two-organization API integration test verifies that tenant A cannot list or read tenant B's plants, assets, production orders, materials, inventory lots or quality plans; cannot update tenant B's asset; cannot create assets or inventory receipts using tenant B's references; and cannot add members through tenant B's organization route. It also confirms tenant B's asset remains unchanged and accessible to tenant B.
 - A MongoDB replica-set integration test injects an audit-outbox failure during quality-plan creation and verifies that the business record, ledger entry, ledger head and outbox write roll back together. It then exercises quality-plan creation, inspection creation/completion, corrective-action lifecycle and non-conformance disposition/closure, verifying one audit entry per successful mutation and a valid final hash chain.
+- A second MongoDB replica-set integration test injects audit-outbox failures during organization creation and member addition, verifies that the organization/membership writes roll back, then verifies successful tenant audit entries and hash chains.
 - Maintenance downtime transaction operations now execute sequentially on their shared MongoDB session rather than using unsupported parallel operations.
 - The inventory receipt regression exposed parallel MongoDB reads inside a single transaction session. Those tenant-scoped plant/material lookups now run sequentially, avoiding unsupported parallel operations and preserving the intended 404 response for foreign references.
 
@@ -34,7 +35,7 @@
 
 ## Remaining production gates — not claimed as complete
 1. MongoDB-backed integration tests for cross-tenant isolation and concurrency across all resource routes.
-2. Extend transactional audit coverage to organization/member administration and authentication/session lifecycle events; quality-plan, non-conformance and corrective-action lifecycle writes are now coupled to the tenant ledger.
+2. Extend transactional audit coverage to registration-created organizations and authentication/session lifecycle events; organizations created through the organizations API and member additions, as well as quality-plan, non-conformance and corrective-action lifecycle writes, are now coupled to the tenant ledger.
 3. A durable, externally retained, tamper-evident audit ledger and independent verification process; existing domain event collections are not cryptographically immutable.
 4. Keep `package-lock.json` synchronized with workspace manifest changes; use `npm install` to intentionally update it during dependency changes and `npm ci` for clean CI/release installs.
 5. Deployment-specific secret management, TLS termination, WAF/network policy, least-privilege database credentials, backups and tested restore drills.
