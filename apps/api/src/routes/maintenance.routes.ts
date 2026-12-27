@@ -109,7 +109,7 @@ maintenanceRouter.post("/", requireRoles(...managers), async (req, res, next) =>
       // point across scheduling and maintenance mutations.
       if (input.plannedDowntimeStartAt && input.plannedDowntimeEndAt) {
         const maintenanceConflict = await MaintenanceWorkOrder.findOne({
-          organizationId: req.auth!.organizationId, assetId: input.assetId,
+          organizationId: new Types.ObjectId(req.auth!.organizationId), assetId: new Types.ObjectId(input.assetId),
           status: { $in: ["requested", "assigned", "in_progress", "on_hold"] },
           $or: [
             { plannedDowntimeStartAt: { $lt: input.plannedDowntimeEndAt }, plannedDowntimeEndAt: { $gt: input.plannedDowntimeStartAt } },
