@@ -193,6 +193,7 @@ test("quality lifecycle mutations commit with their audit entries and roll back 
   const entries = await AuditLedgerEntry.find({ organizationId }).sort({ sequence: 1 }).lean();
   const actions = entries.map(entry => entry.action);
   assert.deepEqual(actions, [
+    "auth.registered",
     "quality_plan.created",
     "quality_inspection.created",
     "quality_inspection.completed",
@@ -206,5 +207,5 @@ test("quality lifecycle mutations commit with their audit entries and roll back 
   assert.equal(await AuditOutbox.countDocuments({ organizationId }), entries.length);
   const verification = await verifyAuditChain(organizationId);
   assert.equal(verification.valid, true);
-  assert.equal(verification.checkedEntries, 9);
+  assert.equal(verification.checkedEntries, 10);
 });
