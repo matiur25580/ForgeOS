@@ -107,21 +107,19 @@ maintenanceRouter.post("/", requireRoles(...managers), async (req, res, next) =>
       // the write. The tenant audit-ledger head provides a shared write-conflict
       // point across scheduling and maintenance mutations.
       if (input.plannedDowntimeStartAt && input.plannedDowntimeEndAt) {
-        const [maintenanceConflict, productionConflict] = await Promise.all([
-          MaintenanceWorkOrder.findOne({
-            organizationId: req.auth!.organizationId, assetId: input.assetId,
-            status: { $in: ["requested", "assigned", "in_progress", "on_hold"] },
-            $or: [
-              { plannedDowntimeStartAt: { $lt: input.plannedDowntimeEndAt }, plannedDowntimeEndAt: { $gt: input.plannedDowntimeStartAt } },
-              { downtimeIntervals: { $elemMatch: { startedAt: { $lt: input.plannedDowntimeEndAt }, endedAt: { $exists: false } } } }
-            ]
-          }).session(session).select("workOrderNumber").lean(),
-          ProductionSchedule.findOne({
-            organizationId: req.auth!.organizationId, plantId: input.plantId, assetId: input.assetId,
-            status: { $in: ["planned", "published"] },
-            scheduledStartAt: { $lt: input.plannedDowntimeEndAt }, scheduledEndAt: { $gt: input.plannedDowntimeStartAt }
-          }).session(session).select("productionOrderId").populate("productionOrderId", "orderNumber").lean()
-        ]);
+        const maintenanceConflict = await MaintenanceWorkOrder.findOne({
+          organizationId: req.auth!.organizationId, assetId: input.assetId,
+          status: { $in: ["requested", "assigned", "in_progress", "on_hold"] },
+          $or: [
+            { plannedDowntimeStartAt: { $lt: input.plannedDowntimeEndAt }, plannedDowntimeEndAt: { $gt: input.plannedDowntimeStartAt } },
+            { downtimeIntervals: { $elemMatch: { startedAt: { $lt: input.plannedDowntimeEndAt }, endedAt: { $exists: false } } } }
+          ]
+        }).session(session).select("workOrderNumber").lean();
+        const productionConflict = await ProductionSchedule.findOne({
+          organizationId: req.auth!.organizationId, plantId: input.plantId, assetId: input.assetId,
+          status: { $in: ["planned", "published"] },
+          scheduledStartAt: { $lt: input.plannedDowntimeEndAt }, scheduledEndAt: { $gt: input.plannedDowntimeStartAt }
+        }).session(session).select("productionOrderId").populate("productionOrderId", "orderNumber").lean();
         if (maintenanceConflict) return { conflict: { code: "MAINTENANCE_WINDOW_CONFLICT", message: "Another active maintenance work order already reserves this asset during the requested downtime window.", conflictingWorkOrder: maintenanceConflict.workOrderNumber } } as const;
         if (productionConflict) return { conflict: { code: "PRODUCTION_SCHEDULE_CONFLICT", message: "An active production schedule already reserves this asset during the requested downtime window.", conflictingOrder: (productionConflict.productionOrderId as unknown as { orderNumber?: string })?.orderNumber } } as const;
       }
@@ -259,11 +257,17 @@ maintenanceRouter.post("/:workOrderId/downtime/start", requireRoles(...workers),
     workOrder.downtimeIntervals.push({ startedAt: new Date(), reason });
     asset.status = "maintenance"; asset.updatedBy = new Types.ObjectId(req.auth!.userId);
     await withMongoTransaction(async session => {
-      await Promise.all([workOrder.save({ session }), asset.save({ session })]);
-      await Promise.all([
-        MaintenanceEvent.create(omitUndefined([{ organizationId: req.auth!.organizationId, workOrderId: workOrder._id, assetId: asset._id, actorUserId: req.auth!.userId, type: "downtime.started", details: { reason } }]), { session }),
-        AssetEvent.create(omitUndefined([{ organizationId: req.auth!.organizationId, assetId: asset._id, actorUserId: req.auth!.userId, type: "asset.status_changed", fromStatus: workOrder.assetStatusBeforeDowntime, toStatus: "maintenance", changes: ["maintenanceDowntimeStarted"] }]), { session })
-      ]);
+      await workOrder.save({ session });
+      await asset.save({ session });
+      await MaintenanceEvent.create(omitUndefined([{
+        organizationId: req.auth!.organizationId, workOrderId: workOrder._id, assetId: asset._id,
+        actorUserId: req.auth!.userId, type: "downtime.started", details: { reason }
+      }]), { session });
+      await AssetEvent.create(omitUndefined([{
+        organizationId: req.auth!.organizationId, assetId: asset._id, actorUserId: req.auth!.userId,
+        type: "asset.status_changed", fromStatus: workOrder.assetStatusBeforeDowntime,
+        toStatus: "maintenance", changes: ["maintenanceDowntimeStarted"]
+      }]), { session });
       await appendAuditEntry({ organizationId: req.auth!.organizationId, actorUserId: req.auth!.userId, action: "maintenance_downtime.started", resourceType: "maintenance_work_order", resourceId: String(workOrder._id), requestId: req.requestId, metadata: { assetId: String(asset._id), assetFromStatus: workOrder.assetStatusBeforeDowntime ?? "unknown", assetToStatus: "maintenance" } }, session);
     });
     res.json({ success: true, data: { workOrder, asset } });
@@ -288,11 +292,17 @@ maintenanceRouter.post("/:workOrderId/downtime/end", requireRoles(...workers), a
     workOrder.assetStatusBeforeDowntime = null;
     asset.updatedBy = new Types.ObjectId(req.auth!.userId);
     await withMongoTransaction(async session => {
-      await Promise.all([workOrder.save({ session }), asset.save({ session })]);
-      await Promise.all([
-        MaintenanceEvent.create([{ organizationId: req.auth!.organizationId, workOrderId: workOrder._id, assetId: asset._id, actorUserId: req.auth!.userId, type: "downtime.ended", details: { durationMinutes, endedAt } }], { session }),
-        AssetEvent.create([{ organizationId: req.auth!.organizationId, assetId: asset._id, actorUserId: req.auth!.userId, type: "asset.status_changed", fromStatus: "maintenance", toStatus: asset.status, changes: ["maintenanceDowntimeEnded"] }], { session })
-      ]);
+      await workOrder.save({ session });
+      await asset.save({ session });
+      await MaintenanceEvent.create([{
+        organizationId: req.auth!.organizationId, workOrderId: workOrder._id, assetId: asset._id,
+        actorUserId: req.auth!.userId, type: "downtime.ended", details: { durationMinutes, endedAt }
+      }], { session });
+      await AssetEvent.create([{
+        organizationId: req.auth!.organizationId, assetId: asset._id, actorUserId: req.auth!.userId,
+        type: "asset.status_changed", fromStatus: "maintenance", toStatus: asset.status,
+        changes: ["maintenanceDowntimeEnded"]
+      }], { session });
       await appendAuditEntry({ organizationId: req.auth!.organizationId, actorUserId: req.auth!.userId, action: "maintenance_downtime.ended", resourceType: "maintenance_work_order", resourceId: String(workOrder._id), requestId: req.requestId, metadata: { assetId: String(asset._id), durationMinutes, assetToStatus: asset.status } }, session);
     });
     res.json({ success: true, data: { workOrder, asset } });
