@@ -131,20 +131,27 @@ test("tenant-scoped API reads and writes cannot cross organization boundaries", 
         ...init.headers
       }
     });
-    const readBody = async (response: Response) => response.json() as Promise<Record<string, any>>;
+    type ApiBody = { data: {
+      plants?: Array<{ _id: string }>;
+      assets?: Array<{ _id: string; name: string }>;
+      asset?: { name: string };
+      lots?: Array<{ _id: string }>;
+      plans?: Array<{ _id: string }>;
+    } };
+    const readBody = async (response: Response) => response.json() as Promise<ApiBody>;
 
     const plantsResponse = await request("/api/v1/plants", tenantA.accessToken);
     const plantsBody = await readBody(plantsResponse);
     assert.equal(plantsResponse.status, 200);
-    assert.ok(plantsBody.data.plants.some((plant: { _id: string }) => plant._id === String(plantA._id)));
-    assert.ok(!plantsBody.data.plants.some((plant: { _id: string }) => plant._id === foreignPlantId));
+    assert.ok(plantsBody.data.plants!.some((plant: { _id: string }) => plant._id === String(plantA._id)));
+    assert.ok(!plantsBody.data.plants!.some((plant: { _id: string }) => plant._id === foreignPlantId));
     assert.ok(!JSON.stringify(plantsBody).includes("Beta Confidential Plant"));
 
     const assetsResponse = await request("/api/v1/assets", tenantA.accessToken);
     const assetsBody = await readBody(assetsResponse);
     assert.equal(assetsResponse.status, 200);
-    assert.ok(assetsBody.data.assets.some((asset: { _id: string }) => asset._id === String(assetA._id)));
-    assert.ok(!assetsBody.data.assets.some((asset: { _id: string }) => asset._id === foreignAssetId));
+    assert.ok(assetsBody.data.assets!.some((asset: { _id: string }) => asset._id === String(assetA._id)));
+    assert.ok(!assetsBody.data.assets!.some((asset: { _id: string }) => asset._id === foreignAssetId));
 
     const foreignAssetRead = await request(`/api/v1/assets/${foreignAssetId}`, tenantA.accessToken);
     assert.equal(foreignAssetRead.status, 404);
@@ -171,7 +178,7 @@ test("tenant-scoped API reads and writes cannot cross organization boundaries", 
     const lotsRead = await request(`/api/v1/inventory/lots?plantId=${foreignPlantId}`, tenantA.accessToken);
     const lotsBody = await readBody(lotsRead);
     assert.equal(lotsRead.status, 200);
-    assert.equal(lotsBody.data.lots.length, 0);
+    assert.equal(lotsBody.data.lots!.length, 0);
     assert.ok(!JSON.stringify(lotsBody).includes(foreignLotId));
 
     const receiptWithForeignReferences = await request("/api/v1/inventory/receipts", tenantA.accessToken, {
@@ -186,7 +193,7 @@ test("tenant-scoped API reads and writes cannot cross organization boundaries", 
     const qualityPlansRead = await request("/api/v1/quality/plans", tenantA.accessToken);
     const qualityPlansBody = await readBody(qualityPlansRead);
     assert.equal(qualityPlansRead.status, 200);
-    assert.ok(!qualityPlansBody.data.plans.some((plan: { _id: string }) => plan._id === foreignQualityPlanId));
+    assert.ok(!qualityPlansBody.data.plans!.some((plan: { _id: string }) => plan._id === foreignQualityPlanId));
     assert.ok(!JSON.stringify(qualityPlansBody).includes("Beta Confidential Quality Plan"));
 
     const crossTenantMemberAdd = await request(`/api/v1/organizations/${orgB}/members`, tenantA.accessToken, {
