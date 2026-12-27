@@ -205,7 +205,7 @@ test("tenant-scoped API reads and writes cannot cross organization boundaries", 
     const tenantBAssetAfter = await request(`/api/v1/assets/${foreignAssetId}`, tenantB.accessToken);
     const tenantBAssetBody = await readBody(tenantBAssetAfter);
     assert.equal(tenantBAssetAfter.status, 200);
-    assert.equal(tenantBAssetBody.data.asset.name, "Beta Confidential Asset");
+    assert.equal(tenantBAssetBody.data.asset!.name, "Beta Confidential Asset");
     assert.equal(await Membership.countDocuments({ userId: tenantB.user.id, organizationId: orgB, status: "active" }), 1);
   } finally {
     await Promise.all([
