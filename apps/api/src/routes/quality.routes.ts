@@ -234,11 +234,11 @@ qualityRouter.post("/corrective-actions", requireRoles(...managers), async (req,
     const input = createCorrectiveActionSchema.parse(req.body);
     const result = await withMongoTransaction(async session => {
       const nc = await NonConformance.findOne({
-        _id: input.nonConformanceId, organizationId: req.auth!.organizationId, status: { $ne: "closed" }
+        _id: new Types.ObjectId(input.nonConformanceId), organizationId: new Types.ObjectId(req.auth!.organizationId), status: { $ne: "closed" }
       }).session(session).select("_id plantId").lean();
       if (!nc) return { kind: "nc_missing" } as const;
       const member = await Membership.findOne({
-        userId: input.assignedTo, organizationId: req.auth!.organizationId, status: "active"
+        userId: new Types.ObjectId(input.assignedTo), organizationId: new Types.ObjectId(req.auth!.organizationId), status: "active"
       }).session(session).select("_id").lean();
       if (!member) return { kind: "member_missing" } as const;
       const [created] = await CorrectiveAction.create([{
