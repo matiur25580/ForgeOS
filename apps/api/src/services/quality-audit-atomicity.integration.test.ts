@@ -105,6 +105,9 @@ test("quality lifecycle mutations commit with their audit entries and roll back 
     }
   });
   const json = (value: unknown) => JSON.stringify(value);
+  const baselineLedgerEntries = await AuditLedgerEntry.countDocuments({ organizationId });
+  const baselineLedgerHeads = await AuditLedgerHead.countDocuments({ organizationId });
+  const baselineOutboxEntries = await AuditOutbox.countDocuments({ organizationId });
 
   // Inject an outbox failure after the business record and ledger entry have
   // been staged. The enclosing MongoDB transaction must roll all of them back.
@@ -122,9 +125,9 @@ test("quality lifecycle mutations commit with their audit entries and roll back 
     });
     assert.equal(failed.status, 500);
     assert.equal(await QualityPlan.countDocuments({ organizationId, planCode: failedPlanCode }), 0);
-    assert.equal(await AuditLedgerEntry.countDocuments({ organizationId }), 0);
-    assert.equal(await AuditLedgerHead.countDocuments({ organizationId }), 0);
-    assert.equal(await AuditOutbox.countDocuments({ organizationId }), 0);
+    assert.equal(await AuditLedgerEntry.countDocuments({ organizationId }), baselineLedgerEntries);
+    assert.equal(await AuditLedgerHead.countDocuments({ organizationId }), baselineLedgerHeads);
+    assert.equal(await AuditOutbox.countDocuments({ organizationId }), baselineOutboxEntries);
   } finally {
     outboxModel.create = originalCreate;
   }
