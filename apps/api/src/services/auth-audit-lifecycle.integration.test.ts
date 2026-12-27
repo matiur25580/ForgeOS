@@ -41,7 +41,7 @@ after(async () => {
   }
 });
 
-test("registration, login, refresh rotation and logout are atomically audited", {
+test("authentication lifecycle and security revocations are atomically audited", {
   skip: !integrationUri
 }, async () => {
   await mongoose.connect(integrationUri!);
@@ -62,16 +62,42 @@ test("registration, login, refresh rotation and logout are atomically audited", 
   const refreshed = await rotateSession(loggedIn.refreshToken, meta, `refresh-${unique}`);
   await revokeRefreshToken(refreshed.refreshToken, `logout-${unique}`);
 
+  await assert.rejects(
+    rotateSession(loggedIn.refreshToken, meta, `reuse-${unique}`),
+    { code: "REFRESH_TOKEN_REUSE" }
+  );
+
+  const expiredLogin = await login({ email, password, organizationSlug: registered.organization.slug }, meta, `expired-login-${unique}`);
+  await Session.updateOne({ _id: expiredLogin.sessionId }, { $set: { expiresAt: new Date(Date.now() - 1_000) } });
+  await assert.rejects(
+    rotateSession(expiredLogin.refreshToken, meta, `expired-${unique}`),
+    { code: "SESSION_EXPIRED" }
+  );
+
+  const revokedMembershipLogin = await login({ email, password, organizationSlug: registered.organization.slug }, meta, `membership-login-${unique}`);
+  await Membership.updateOne(
+    { userId: registered.user.id, organizationId: registered.organization.id },
+    { $set: { status: "suspended" } }
+  );
+  await assert.rejects(
+    rotateSession(revokedMembershipLogin.refreshToken, meta, `membership-revoked-${unique}`),
+    { code: "MEMBERSHIP_REVOKED" }
+  );
+
   const entries = await AuditLedgerEntry.find({ organizationId: registered.organization.id }).sort({ sequence: 1 }).lean();
   assert.deepEqual(entries.map(entry => entry.action), [
-    "auth.registered", "auth.login_succeeded", "auth.session_rotated", "auth.logout"
+    "auth.registered", "auth.login_succeeded", "auth.session_rotated", "auth.logout",
+    "auth.refresh_reuse_detected", "auth.login_succeeded", "auth.session_expired",
+    "auth.login_succeeded", "auth.membership_revoked"
   ]);
   assert.deepEqual(entries.map(entry => entry.requestId), [
-    `register-${unique}`, `login-${unique}`, `refresh-${unique}`, `logout-${unique}`
+    `register-${unique}`, `login-${unique}`, `refresh-${unique}`, `logout-${unique}`,
+    `reuse-${unique}`, `expired-login-${unique}`, `expired-${unique}`,
+    `membership-login-${unique}`, `membership-revoked-${unique}`
   ]);
   assert.ok(entries.every(entry => !JSON.stringify(entry.metadata).match(/password|token|cookie|email/i)));
-  assert.equal(await AuditOutbox.countDocuments({ organizationId: registered.organization.id }), 4);
+  assert.equal(await AuditOutbox.countDocuments({ organizationId: registered.organization.id }), 9);
   assert.equal((await verifyAuditChain(registered.organization.id)).valid, true);
   const activeSessions = await Session.countDocuments({ userId: registered.user.id, organizationId: registered.organization.id, revokedAt: null });
-  assert.equal(activeSessions, 1, "logout revokes the rotated session while the original registration session remains active");
+  assert.equal(activeSessions, 0, "replay, expiry and membership revocation invalidate every active session in each affected token family");
 });
