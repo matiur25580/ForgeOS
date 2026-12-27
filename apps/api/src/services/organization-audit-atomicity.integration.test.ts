@@ -165,6 +165,16 @@ test("organization and membership administration commit atomically with tenant a
   assert.ok(memberSession.accessToken);
   assert.ok(memberSessionAfterReactivation.accessToken);
 
+  const ownerMembership = await Membership.findOne({
+    userId: owner.user.id, organizationId: owner.organization.id, role: "owner", status: "active"
+  }).select("_id");
+  assert.ok(ownerMembership);
+  const lastOwnerAttempt = await request(
+    `/api/v1/organizations/${owner.organization.id}/members/${ownerMembership._id}/status`,
+    { method: "PATCH", body: json({ status: "suspended" }) }
+  );
+  assert.equal(lastOwnerAttempt.status, 409, "the final active owner cannot be suspended");
+
   const createdOrgEntries = await AuditLedgerEntry.find({ organizationId: createdOrganizationId }).sort({ sequence: 1 }).lean();
   assert.deepEqual(createdOrgEntries.map(entry => entry.action), ["organization.created"]);
   const ownerOrgEntries = await AuditLedgerEntry.find({ organizationId: owner.organization.id }).sort({ sequence: 1 }).lean();
