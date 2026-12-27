@@ -3,10 +3,10 @@ import { z } from "zod";
 import { env } from "../config/env.js";
 import { authenticate, requireRoles } from "../middleware/auth.middleware.js";
 import { AuditCheckpoint } from "../models/audit-checkpoint.model.js";
-import { AuditLedgerHead } from "../models/audit-ledger.model.js";
+import { AuditLedgerEntry, AuditLedgerHead } from "../models/audit-ledger.model.js";
 import { AuditOutbox } from "../models/audit-outbox.model.js";
 import { AUDIT_GENESIS_HASH } from "../services/audit-ledger.service.js";
-import { signAuditCheckpoint, verifyAuditCheckpoint } from "../services/audit-checkpoint.service.js";
+import { signAuditCheckpoint, verifyAuditCheckpoint, verifyCheckpointAgainstEntries } from "../services/audit-checkpoint.service.js";
 import { evaluateAuditOutboxHealth } from "../services/audit-outbox-health.service.js";
 
 export const auditIntegrationRouter = Router();
@@ -85,7 +85,7 @@ auditIntegrationRouter.post("/checkpoints/:checkpointId/verify", async (req, res
       res.status(404).json({ success: false, error: { code: "CHECKPOINT_NOT_FOUND", message: "The checkpoint was not found in this organization." } });
       return;
     }
-    const valid = verifyAuditCheckpoint({
+    const signatureValid = verifyAuditCheckpoint({
       organizationId: String(checkpoint.organizationId),
       sequence: checkpoint.sequence,
       headHash: checkpoint.headHash,
@@ -93,7 +93,20 @@ auditIntegrationRouter.post("/checkpoints/:checkpointId/verify", async (req, res
       algorithm: "HMAC-SHA256",
       signedAt: checkpoint.signedAt.toISOString()
     }, checkpoint.signature, env.AUDIT_CHECKPOINT_SIGNING_KEY);
-    res.status(valid ? 200 : 409).json({ success: valid, data: { valid, sequence: checkpoint.sequence, keyId: checkpoint.keyId } });
+    const entries = await AuditLedgerEntry.find({
+      organizationId: req.auth!.organizationId,
+      sequence: { $lte: checkpoint.sequence }
+    }).sort({ sequence: 1 }).lean();
+    const ledgerValid = verifyCheckpointAgainstEntries({
+      organizationId: String(checkpoint.organizationId),
+      sequence: checkpoint.sequence,
+      headHash: checkpoint.headHash
+    }, entries);
+    const valid = signatureValid && ledgerValid;
+    res.status(valid ? 200 : 409).json({
+      success: valid,
+      data: { valid, signatureValid, ledgerValid, sequence: checkpoint.sequence, keyId: checkpoint.keyId }
+    });
   } catch (error) { next(error); }
 });
 
