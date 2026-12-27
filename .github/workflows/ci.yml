@@ -1,20 +1,92 @@
 name: CI
 on:
   push:
-    branches: [main, "feat/**", "fix/**", "test/**"]
+    branches: [main, "feat/**", "fix/**", "test/**", "chore/**"]
   pull_request:
     branches: [main, "feat/**", "fix/**"]
 permissions:
   contents: read
+concurrency:
+  group: forgeos-ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
 jobs:
-  validate:
+  bootstrap-lockfile:
+    if: startsWith(github.ref, 'refs/heads/chore/')
     runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: write
     steps:
       - uses: actions/checkout@v7
+        with:
+          ref: ${{ github.ref }}
       - uses: actions/setup-node@v7
         with:
           node-version: 22
-      - run: npm install
+      - name: Generate the npm workspace lockfile
+        run: npm install --package-lock-only --ignore-scripts --no-audit --no-fund
+      - name: Commit lockfile if it changed
+        env:
+          BRANCH_NAME: ${{ github.ref_name }}
+        run: |
+          if git status --short -- package-lock.json | grep -q .; then
+            git config user.name "github-actions[bot]"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git add package-lock.json
+            git diff --cached --check
+            git commit -m "build(deps): add reproducible npm workspace lockfile"
+            git push origin "HEAD:${BRANCH_NAME}"
+          else
+            echo "Workspace lockfile is already current."
+          fi
+  validate:
+    needs: bootstrap-lockfile
+    if: always() && (needs.bootstrap-lockfile.result == 'success' || needs.bootstrap-lockfile.result == 'skipped')
+    permissions:
+      contents: read
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ github.ref }}
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+      - name: Install exact workspace dependency versions
+        run: npm ci
+      - name: Audit resolved npm dependencies
+        shell: bash
+        run: |
+          set +e
+          npm audit --json > /tmp/forgeos-audit-all.json
+          npm audit --omit=dev --json > /tmp/forgeos-audit-production.json
+          node --input-type=commonjs <<'NODE'
+          const fs = require('node:fs');
+          for (const [label, file] of [
+            ['all dependencies', '/tmp/forgeos-audit-all.json'],
+            ['production dependencies', '/tmp/forgeos-audit-production.json']
+          ]) {
+            const report = JSON.parse(fs.readFileSync(file, 'utf8'));
+            const counts = report.metadata?.vulnerabilities ?? {};
+            console.log(`\n=== npm audit: ${label} ===`);
+            console.log(JSON.stringify(counts));
+            for (const [name, item] of Object.entries(report.vulnerabilities ?? {})) {
+              console.log(JSON.stringify({
+                package: name,
+                severity: item.severity,
+                direct: item.isDirect,
+                range: item.range,
+                fixAvailable: item.fixAvailable,
+                via: item.via.map(entry => typeof entry === 'string'
+                  ? entry
+                  : { title: entry.title, url: entry.url, range: entry.range, severity: entry.severity })
+              }));
+            }
+          }
+          NODE
+      - name: Enforce high and critical dependency audit threshold
+        run: npm audit --audit-level=high
       - run: npm run typecheck
       - run: npm run build
       - run: npm run lint

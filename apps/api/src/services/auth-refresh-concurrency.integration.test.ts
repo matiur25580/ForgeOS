@@ -1,0 +1,87 @@
+import assert from "node:assert/strict";
+import { randomUUID } from "node:crypto";
+import { after, test } from "node:test";
+
+process.env.NODE_ENV = "test";
+process.env.MONGODB_URI = "mongodb://127.0.0.1:27017/forgeos-auth-test";
+process.env.JWT_ACCESS_SECRET = "forgeos-test-only-secret-with-more-than-32-characters";
+process.env.WEB_ORIGIN = "http://localhost:5173";
+process.env.API_PREFIX = "/api/v1";
+
+const integrationUri = process.env.FORGEOS_MONGODB_INTEGRATION_URI;
+const mongoose = await import("mongoose").then(module => module.default);
+const { register, rotateSession } = await import("./auth.service.js");
+const { Membership } = await import("../models/membership.model.js");
+const { Organization } = await import("../models/organization.model.js");
+const { Session } = await import("../models/session.model.js");
+const { User } = await import("../models/user.model.js");
+const { AuditLedgerEntry, AuditLedgerHead } = await import("../models/audit-ledger.model.js");
+const { AuditOutbox } = await import("../models/audit-outbox.model.js");
+
+let connected = false;
+
+after(async () => {
+  if (connected) await mongoose.disconnect();
+});
+
+test("concurrent refresh requests cannot create multiple active sessions from one refresh token", {
+  skip: !integrationUri
+}, async () => {
+  if (!connected) {
+    await mongoose.connect(integrationUri!);
+    connected = true;
+  }
+
+  const unique = randomUUID();
+  const email = `refresh-race-${unique}@example.test`;
+  let userId: string | undefined;
+  let organizationId: string | undefined;
+  let originalSessionId: string | undefined;
+
+  try {
+    const initial = await register({
+      email,
+      password: "Test-only-password-42!",
+      firstName: "Refresh",
+      lastName: "Race",
+      organizationName: `Refresh Race ${unique}`,
+      organizationSlug: `refresh-race-${unique.slice(0, 8)}`
+    }, { ipAddress: "127.0.0.1", userAgent: "ForgeOS auth integration test" });
+
+    userId = initial.user.id;
+    organizationId = initial.organization.id;
+    originalSessionId = initial.sessionId;
+
+    const outcomes = await Promise.allSettled([
+      rotateSession(initial.refreshToken, { ipAddress: "127.0.0.1", userAgent: "refresh-race-a" }),
+      rotateSession(initial.refreshToken, { ipAddress: "127.0.0.1", userAgent: "refresh-race-b" })
+    ]);
+
+    const fulfilled = outcomes.filter(outcome => outcome.status === "fulfilled");
+    assert.ok(fulfilled.length <= 1, "a refresh token must not produce more than one successful rotation");
+
+    const sessions = await Session.find({ userId, organizationId }).lean();
+    assert.equal(sessions.length, fulfilled.length + 1, "only the original session and at most one replacement may exist");
+    const original = await Session.findById(originalSessionId).lean();
+    assert.ok(original?.revokedAt, "the original refresh session must be revoked");
+    assert.ok(
+      sessions.filter(session => session.revokedAt === null).length <= 1,
+      "a refresh race must never leave multiple active sessions"
+    );
+    assert.equal(new Set(sessions.map(session => session.tokenFamily)).size, 1, "rotation must preserve the token family");
+  } finally {
+    if (userId && organizationId) {
+      await Promise.all([
+        Session.deleteMany({ userId, organizationId }),
+        Membership.deleteMany({ userId, organizationId }),
+        AuditLedgerEntry.collection.deleteMany({ organizationId: new mongoose.Types.ObjectId(organizationId) }),
+        AuditLedgerHead.deleteMany({ organizationId }),
+        AuditOutbox.deleteMany({ organizationId })
+      ]);
+      await Organization.deleteOne({ _id: organizationId });
+      await User.deleteOne({ _id: userId });
+    } else {
+      await User.deleteOne({ email });
+    }
+  }
+});

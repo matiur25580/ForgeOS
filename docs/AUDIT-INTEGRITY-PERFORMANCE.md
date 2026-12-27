@@ -18,11 +18,11 @@ The hash is calculated from a canonical JSON representation with sorted object k
 - Production order create, status transition, operation start and operation completion/output.
 - Asset create, update and status transition.
 - Maintenance work-order status transition and downtime start/end (including linked asset status and domain events).
-- Quality inspection create and completion, including generated non-conformance records.
+- Quality plan creation; quality inspection create and completion, including generated non-conformance records; non-conformance disposition and closure; corrective-action creation and status transitions.
 
 These paths commit the business write, corresponding operational event(s), and audit ledger entry together. A failed transaction aborts all writes in that unit.
 
-Other write paths (including organization/member administration, authentication/session events, quality-plan changes, non-conformance disposition/closure and corrective-action lifecycle) still need explicit ledger instrumentation. Existing operational event collections remain useful domain history but are not a replacement for the new ledger.
+Quality-plan creation, non-conformance disposition and closure, corrective-action creation/status transitions, organization creation through the organizations API, and member addition now also write their tenant audit entry in the same MongoDB transaction as the business mutation. Their state checks are repeated inside the transaction so concurrent transitions cannot commit from stale pre-transaction reads. `quality-audit-atomicity.integration.test.ts` injects an outbox write failure and verifies that the quality plan, ledger entry, ledger head and outbox message all roll back; it then exercises the successful quality lifecycle and verifies the resulting hash chain. `organization-audit-atomicity.integration.test.ts` injects failures during organization and membership creation and verifies their business records and audit writes roll back together, then verifies the successful audit chains. Registration-created initial organizations, organization/member lifecycle changes outside the instrumented API operations, and authentication/session lifecycle events still need explicit ledger instrumentation. Existing operational event collections remain useful domain history but are not a replacement for the new ledger.
 
 ## Integrity controls and verification
 
@@ -75,7 +75,7 @@ Review `winningPlan`, `totalKeysExamined`, `totalDocsExamined`, `nReturned`, sor
 
 ## Transaction and deployment requirements
 
-- MongoDB must run as a replica set or supported sharded deployment with transaction support. Local Compose configures a single-node replica set for development only.
+- MongoDB must run as a replica set or supported sharded deployment with transaction support. Local Compose configures a single-node replica set for development only. Do not run parallel operations on a single transaction session; transaction-scoped reads and writes in maintenance downtime paths are intentionally serialized.
 - Run migrations/index builds during a controlled deployment window and inspect index build impact.
 - Monitor transaction retries/aborts, tenant audit-head contention, p95/p99 latency, slow queries, pool saturation and index growth.
 - Export/anchor tenant head hashes to an independently controlled external store if protection against privileged database administrators is required.

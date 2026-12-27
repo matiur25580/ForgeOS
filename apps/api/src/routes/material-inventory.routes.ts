@@ -1,5 +1,6 @@
 import { Router } from "express";
 import { omitUndefined } from "../utils/omit-undefined.js";
+import { escapeRegex } from "../utils/escape-regex.js";
 import { Types } from "mongoose";
 import { authenticate, requireRoles } from "../middleware/auth.middleware.js";
 import { Material } from "../models/material.model.js";
@@ -28,8 +29,6 @@ inventoryRouter.use(authenticate);
 const materialManagers = ["owner", "admin", "plant_manager"];
 const stockManagers = ["owner", "admin", "plant_manager"];
 const stockOperators = ["owner", "admin", "plant_manager", "production_supervisor"];
-const specialRegexCharacters = ".+*?^$" + "{}()|[]\\";
-const escapeRegex = (value: string): string => value.split("").map(character => specialRegexCharacters.includes(character) ? "\\" + character : character).join("");
 
 materialRouter.get("/", async (req, res, next) => {
   try {
@@ -125,10 +124,14 @@ inventoryRouter.post("/receipts", requireRoles(...stockManagers), async (req, re
   try {
     const input = receiveInventorySchema.parse(req.body);
     const result = await withMongoTransaction(async session => {
-      const [plant, material] = await Promise.all([
-        Plant.findOne({ _id: new Types.ObjectId(input.plantId), organizationId: req.auth!.organizationId, status: "active" }).session(session).lean(),
-        Material.findOne({ _id: new Types.ObjectId(input.materialId), organizationId: req.auth!.organizationId, status: "active" }).session(session).lean()
-      ]);
+      // Execute transaction-bound MongoDB operations sequentially; parallel operations
+      // on one ClientSession are unsupported and can abort the transaction.
+      const plant = await Plant.findOne({
+        _id: new Types.ObjectId(input.plantId), organizationId: req.auth!.organizationId, status: "active"
+      }).session(session).lean();
+      const material = await Material.findOne({
+        _id: new Types.ObjectId(input.materialId), organizationId: req.auth!.organizationId, status: "active"
+      }).session(session).lean();
       if (!plant || !material) return { unavailable: true as const };
       const [lot] = await InventoryLot.create(omitUndefined([{
         organizationId: req.auth!.organizationId, plantId: plant._id, materialId: material._id,

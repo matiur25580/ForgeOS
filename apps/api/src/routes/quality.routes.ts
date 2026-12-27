@@ -1,5 +1,6 @@
 import { Router } from "express";
 import { omitUndefined } from "../utils/omit-undefined.js";
+import { escapeRegex } from "../utils/escape-regex.js";
 import { appendAuditEntry, withMongoTransaction } from "../services/audit-ledger.service.js";
 import { Types } from "mongoose";
 import { authenticate, requireRoles } from "../middleware/auth.middleware.js";
@@ -26,7 +27,7 @@ qualityRouter.get("/plans", async (req, res, next) => {
     if (q.plantId) filter.plantId = q.plantId;
     if (q.status) filter.status = q.status;
     if (q.appliesTo) filter.appliesTo = q.appliesTo;
-    if (q.q) filter.$or = [{ planCode: { $regex: q.q, $options: "i" } }, { name: { $regex: q.q, $options: "i" } }];
+    if (q.q) filter.$or = [{ planCode: { $regex: escapeRegex(q.q), $options: "i" } }, { name: { $regex: escapeRegex(q.q), $options: "i" } }];
     const [plans, total] = await Promise.all([
       QualityPlan.find(filter).sort({ updatedAt: -1, _id: 1 }).skip((q.page - 1) * q.limit).limit(q.limit).lean(),
       QualityPlan.countDocuments(filter)
@@ -40,7 +41,20 @@ qualityRouter.post("/plans", requireRoles(...managers), async (req, res, next) =
     const input = createQualityPlanSchema.parse(req.body);
     const plant = await Plant.findOne({ _id: input.plantId, organizationId: req.auth!.organizationId, status: "active" }).select("_id").lean();
     if (!plant) { res.status(404).json({ success: false, error: { code: "PLANT_NOT_FOUND", message: "An active plant in this organization is required." } }); return; }
-    const plan = await QualityPlan.create({ ...omitUndefined(input), organizationId: req.auth!.organizationId, createdBy: req.auth!.userId, updatedBy: req.auth!.userId });
+    const plan = await withMongoTransaction(async session => {
+      const [created] = await QualityPlan.create([{
+        ...omitUndefined(input), organizationId: req.auth!.organizationId,
+        createdBy: req.auth!.userId, updatedBy: req.auth!.userId
+      }], { session });
+      if (!created) throw new Error("Quality plan creation returned no document.");
+      await appendAuditEntry({
+        organizationId: req.auth!.organizationId, actorUserId: req.auth!.userId,
+        action: "quality_plan.created", resourceType: "quality_plan",
+        resourceId: String(created._id), requestId: req.requestId,
+        metadata: { planCode: created.planCode, appliesTo: created.appliesTo, version: created.version, status: created.status }
+      }, session);
+      return created;
+    });
     res.status(201).json({ success: true, data: { plan } });
   } catch (error) { next(error); }
 });
@@ -52,7 +66,7 @@ qualityRouter.get("/inspections", async (req, res, next) => {
     if (q.plantId) filter.plantId = q.plantId;
     if (q.status) filter.status = q.status;
     if (q.productionOrderId) filter.productionOrderId = q.productionOrderId;
-    if (q.q) filter.inspectionNumber = { $regex: q.q, $options: "i" };
+    if (q.q) filter.inspectionNumber = { $regex: escapeRegex(q.q), $options: "i" };
     const [inspections, total] = await Promise.all([
       QualityInspection.find(filter).populate("planId", "planCode name version").populate("productionOrderId", "orderNumber skuCode").sort({ createdAt: -1, _id: 1 }).skip((q.page - 1) * q.limit).limit(q.limit).lean(),
       QualityInspection.countDocuments(filter)
@@ -143,7 +157,7 @@ qualityRouter.get("/non-conformances", async (req, res, next) => {
     if (q.plantId) filter.plantId = q.plantId;
     if (q.status) filter.status = q.status;
     if (q.severity) filter.severity = q.severity;
-    if (q.q) filter.$or = [{ ncNumber: { $regex: q.q, $options: "i" } }, { checkCode: { $regex: q.q, $options: "i" } }];
+    if (q.q) filter.$or = [{ ncNumber: { $regex: escapeRegex(q.q), $options: "i" } }, { checkCode: { $regex: escapeRegex(q.q), $options: "i" } }];
     const [items, total] = await Promise.all([
       NonConformance.find(filter).populate("inspectionId", "inspectionNumber overallOutcome").sort({ createdAt: -1, _id: 1 }).skip((q.page - 1) * q.limit).limit(q.limit).lean(),
       NonConformance.countDocuments(filter)
@@ -155,23 +169,48 @@ qualityRouter.get("/non-conformances", async (req, res, next) => {
 qualityRouter.patch("/non-conformances/:ncId/disposition", requireRoles(...managers), async (req, res, next) => {
   try {
     const input = dispositionSchema.parse(req.body);
-    const nc = await NonConformance.findOne({ _id: req.params.ncId, organizationId: req.auth!.organizationId });
-    if (!nc) { res.status(404).json({ success: false, error: { code: "NON_CONFORMANCE_NOT_FOUND", message: "Non-conformance not found in this organization." } }); return; }
-    if (nc.status === "closed" || nc.status === "dispositioned") { res.status(409).json({ success: false, error: { code: "DISPOSITION_LOCKED", message: "This record already has a final disposition." } }); return; }
-    nc.disposition = input.disposition; nc.dispositionNotes = input.dispositionNotes; nc.dispositionedBy = new Types.ObjectId(req.auth!.userId); nc.status = "dispositioned";
-    await nc.save();
-    res.json({ success: true, data: { nonConformance: nc } });
+    const result = await withMongoTransaction(async session => {
+      const nc = await NonConformance.findOne({ _id: req.params.ncId, organizationId: req.auth!.organizationId }).session(session);
+      if (!nc) return { kind: "not_found" } as const;
+      if (nc.status === "closed" || nc.status === "dispositioned") return { kind: "locked" } as const;
+      const fromStatus = nc.status;
+      nc.disposition = input.disposition; nc.dispositionNotes = input.dispositionNotes;
+      nc.dispositionedBy = new Types.ObjectId(req.auth!.userId); nc.status = "dispositioned";
+      await nc.save({ session });
+      await appendAuditEntry({
+        organizationId: req.auth!.organizationId, actorUserId: req.auth!.userId,
+        action: "non_conformance.dispositioned", resourceType: "non_conformance",
+        resourceId: String(nc._id), requestId: req.requestId,
+        metadata: { fromStatus, toStatus: "dispositioned", disposition: input.disposition }
+      }, session);
+      return { kind: "ok", nc } as const;
+    });
+    if (result.kind === "not_found") { res.status(404).json({ success: false, error: { code: "NON_CONFORMANCE_NOT_FOUND", message: "Non-conformance not found in this organization." } }); return; }
+    if (result.kind === "locked") { res.status(409).json({ success: false, error: { code: "DISPOSITION_LOCKED", message: "This record already has a final disposition." } }); return; }
+    res.json({ success: true, data: { nonConformance: result.nc } });
   } catch (error) { next(error); }
 });
 
 qualityRouter.patch("/non-conformances/:ncId/close", requireRoles(...managers), async (req, res, next) => {
   try {
     if (Object.keys(req.body ?? {}).length) { res.status(400).json({ success: false, error: { code: "BODY_NOT_ALLOWED", message: "Closing does not accept client-supplied fields." } }); return; }
-    const nc = await NonConformance.findOne({ _id: req.params.ncId, organizationId: req.auth!.organizationId });
-    if (!nc) { res.status(404).json({ success: false, error: { code: "NON_CONFORMANCE_NOT_FOUND", message: "Non-conformance not found in this organization." } }); return; }
-    if (nc.status !== "dispositioned") { res.status(409).json({ success: false, error: { code: "DISPOSITION_REQUIRED", message: "A disposition is required before closing a non-conformance." } }); return; }
-    nc.status = "closed"; nc.closedAt = new Date(); await nc.save();
-    res.json({ success: true, data: { nonConformance: nc } });
+    const result = await withMongoTransaction(async session => {
+      const nc = await NonConformance.findOne({ _id: req.params.ncId, organizationId: req.auth!.organizationId }).session(session);
+      if (!nc) return { kind: "not_found" } as const;
+      if (nc.status !== "dispositioned") return { kind: "disposition_required", status: nc.status } as const;
+      nc.status = "closed"; nc.closedAt = new Date();
+      await nc.save({ session });
+      await appendAuditEntry({
+        organizationId: req.auth!.organizationId, actorUserId: req.auth!.userId,
+        action: "non_conformance.closed", resourceType: "non_conformance",
+        resourceId: String(nc._id), requestId: req.requestId,
+        metadata: { fromStatus: "dispositioned", toStatus: "closed" }
+      }, session);
+      return { kind: "ok", nc } as const;
+    });
+    if (result.kind === "not_found") { res.status(404).json({ success: false, error: { code: "NON_CONFORMANCE_NOT_FOUND", message: "Non-conformance not found in this organization." } }); return; }
+    if (result.kind === "disposition_required") { res.status(409).json({ success: false, error: { code: "DISPOSITION_REQUIRED", message: "A disposition is required before closing a non-conformance." } }); return; }
+    res.json({ success: true, data: { nonConformance: result.nc } });
   } catch (error) { next(error); }
 });
 
@@ -181,7 +220,7 @@ qualityRouter.get("/corrective-actions", async (req, res, next) => {
     const filter: Record<string, unknown> = { organizationId: req.auth!.organizationId };
     if (q.plantId) filter.plantId = q.plantId;
     if (q.status) filter.status = q.status;
-    if (q.q) filter.$or = [{ actionNumber: { $regex: q.q, $options: "i" } }, { title: { $regex: q.q, $options: "i" } }];
+    if (q.q) filter.$or = [{ actionNumber: { $regex: escapeRegex(q.q), $options: "i" } }, { title: { $regex: escapeRegex(q.q), $options: "i" } }];
     const [actions, total] = await Promise.all([
       CorrectiveAction.find(filter).populate("nonConformanceId", "ncNumber severity status").populate("assignedTo", "firstName lastName email").sort({ dueAt: 1, _id: 1 }).skip((q.page - 1) * q.limit).limit(q.limit).lean(),
       CorrectiveAction.countDocuments(filter)
@@ -193,26 +232,58 @@ qualityRouter.get("/corrective-actions", async (req, res, next) => {
 qualityRouter.post("/corrective-actions", requireRoles(...managers), async (req, res, next) => {
   try {
     const input = createCorrectiveActionSchema.parse(req.body);
-    const nc = await NonConformance.findOne({ _id: input.nonConformanceId, organizationId: req.auth!.organizationId, status: { $ne: "closed" } }).select("_id plantId").lean();
-    if (!nc) { res.status(404).json({ success: false, error: { code: "NON_CONFORMANCE_NOT_FOUND", message: "An open non-conformance in this organization is required." } }); return; }
-    const member = await Membership.findOne({ userId: input.assignedTo, organizationId: req.auth!.organizationId, status: "active" }).select("_id").lean();
-    if (!member) { res.status(400).json({ success: false, error: { code: "ASSIGNEE_NOT_IN_TENANT", message: "The action assignee must be an active member of this organization." } }); return; }
-    const action = await CorrectiveAction.create({ ...omitUndefined(input), organizationId: req.auth!.organizationId, plantId: nc.plantId, createdBy: req.auth!.userId });
-    res.status(201).json({ success: true, data: { correctiveAction: action } });
+    const result = await withMongoTransaction(async session => {
+      const nc = await NonConformance.findOne({
+        _id: input.nonConformanceId, organizationId: req.auth!.organizationId, status: { $ne: "closed" }
+      }).session(session).select("_id plantId").lean();
+      if (!nc) return { kind: "nc_missing" } as const;
+      const member = await Membership.findOne({
+        userId: input.assignedTo, organizationId: req.auth!.organizationId, status: "active"
+      }).session(session).select("_id").lean();
+      if (!member) return { kind: "member_missing" } as const;
+      const [created] = await CorrectiveAction.create([{
+        ...omitUndefined(input), organizationId: req.auth!.organizationId,
+        plantId: nc.plantId, createdBy: req.auth!.userId
+      }], { session });
+      if (!created) throw new Error("Corrective action creation returned no document.");
+      await appendAuditEntry({
+        organizationId: req.auth!.organizationId, actorUserId: req.auth!.userId,
+        action: "corrective_action.created", resourceType: "corrective_action",
+        resourceId: String(created._id), requestId: req.requestId,
+        metadata: { actionNumber: created.actionNumber, status: created.status }
+      }, session);
+      return { kind: "ok", action: created } as const;
+    });
+    if (result.kind === "nc_missing") { res.status(404).json({ success: false, error: { code: "NON_CONFORMANCE_NOT_FOUND", message: "An open non-conformance in this organization is required." } }); return; }
+    if (result.kind === "member_missing") { res.status(400).json({ success: false, error: { code: "ASSIGNEE_NOT_IN_TENANT", message: "The action assignee must be an active member of this organization." } }); return; }
+    res.status(201).json({ success: true, data: { correctiveAction: result.action } });
   } catch (error) { next(error); }
 });
 
 qualityRouter.patch("/corrective-actions/:actionId/status", requireRoles(...managers), async (req, res, next) => {
   try {
     const input = correctiveActionStatusSchema.parse(req.body);
-    const action = await CorrectiveAction.findOne({ _id: req.params.actionId, organizationId: req.auth!.organizationId });
-    if (!action) { res.status(404).json({ success: false, error: { code: "CORRECTIVE_ACTION_NOT_FOUND", message: "Corrective action not found in this organization." } }); return; }
-    const allowed: Record<string, string[]> = { open: ["in_progress", "cancelled"], in_progress: ["verification", "cancelled"], verification: ["in_progress", "completed"], completed: [], cancelled: [] };
-    if (!allowed[action.status]?.includes(input.status)) { res.status(409).json({ success: false, error: { code: "INVALID_ACTION_TRANSITION", message: `Cannot transition corrective action from ${action.status} to ${input.status}.` } }); return; }
-    if (input.status === "verification" && !input.verificationNotes) { res.status(400).json({ success: false, error: { code: "VERIFICATION_NOTES_REQUIRED", message: "Verification notes are required before review." } }); return; }
-    action.status = input.status; if (input.verificationNotes) action.verificationNotes = input.verificationNotes;
-    if (input.status === "completed") action.completedAt = new Date();
-    await action.save();
-    res.json({ success: true, data: { correctiveAction: action } });
+    const result = await withMongoTransaction(async session => {
+      const action = await CorrectiveAction.findOne({ _id: req.params.actionId, organizationId: req.auth!.organizationId }).session(session);
+      if (!action) return { kind: "not_found" } as const;
+      const fromStatus = action.status;
+      const allowed: Record<string, string[]> = { open: ["in_progress", "cancelled"], in_progress: ["verification", "cancelled"], verification: ["in_progress", "completed"], completed: [], cancelled: [] };
+      if (!allowed[action.status]?.includes(input.status)) return { kind: "invalid_transition", fromStatus } as const;
+      if (input.status === "verification" && !input.verificationNotes) return { kind: "verification_notes_required" } as const;
+      action.status = input.status; if (input.verificationNotes) action.verificationNotes = input.verificationNotes;
+      if (input.status === "completed") action.completedAt = new Date();
+      await action.save({ session });
+      await appendAuditEntry({
+        organizationId: req.auth!.organizationId, actorUserId: req.auth!.userId,
+        action: "corrective_action.status_changed", resourceType: "corrective_action",
+        resourceId: String(action._id), requestId: req.requestId,
+        metadata: { fromStatus, toStatus: input.status }
+      }, session);
+      return { kind: "ok", action } as const;
+    });
+    if (result.kind === "not_found") { res.status(404).json({ success: false, error: { code: "CORRECTIVE_ACTION_NOT_FOUND", message: "Corrective action not found in this organization." } }); return; }
+    if (result.kind === "invalid_transition") { res.status(409).json({ success: false, error: { code: "INVALID_ACTION_TRANSITION", message: `Cannot transition corrective action from ${result.fromStatus} to ${input.status}.` } }); return; }
+    if (result.kind === "verification_notes_required") { res.status(400).json({ success: false, error: { code: "VERIFICATION_NOTES_REQUIRED", message: "Verification notes are required before review." } }); return; }
+    res.json({ success: true, data: { correctiveAction: result.action } });
   } catch (error) { next(error); }
 });

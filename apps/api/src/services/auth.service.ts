@@ -7,6 +7,7 @@ import {Session} from "../models/session.model.js";
 import {User} from "../models/user.model.js";
 import {hashPassword,verifyPassword} from "../security/password.js";
 import {createAccessToken} from "../security/tokens.js";
+import { appendAuditEntry } from "./audit-ledger.service.js";
 
 export class AuthError extends Error{
  constructor(public status:number,public code:string,message:string){super(message);this.name="AuthError";}
@@ -24,7 +25,7 @@ async function issueSession(userId:Types.ObjectId,organizationId:Types.ObjectId,
  await Session.create([{_id:sessionId,userId,organizationId,refreshTokenHash:digest(refreshToken),tokenFamily,expiresAt,ipAddress:meta.ipAddress??"",userAgent:(meta.userAgent??"").slice(0,300)}],{session});
  return {accessToken:createAccessToken({sub:String(userId),org:String(organizationId),sid:String(sessionId)}),refreshToken,expiresIn:900,sessionId:String(sessionId)};
 }
-export async function register(input:{email:string;password:string;firstName:string;lastName:string;organizationName:string;organizationSlug?:string | undefined},meta:RequestMeta):Promise<AuthResult>{
+export async function register(input:{email:string;password:string;firstName:string;lastName:string;organizationName:string;organizationSlug?:string | undefined},meta:RequestMeta,requestId?:string):Promise<AuthResult>{
  const passwordHash=await hashPassword(input.password);
  const slug=input.organizationSlug?.trim().toLowerCase()||slugify(input.organizationName);
  if(slug.length<3)fail(400,"INVALID_ORGANIZATION_SLUG","Organization name must produce a slug of at least three characters.");
@@ -36,12 +37,13 @@ export async function register(input:{email:string;password:string;firstName:str
   if(!organization)fail(500,"REGISTRATION_FAILED","The organization could not be created.");
   await Membership.create([{userId:user._id,organizationId:organization._id,role:"owner",status:"active"}],{session:db});
   const issued=await issueSession(user._id,organization._id,meta,db);
+  await appendAuditEntry({organizationId:String(organization._id),actorUserId:String(user._id),action:"auth.registered",resourceType:"user",resourceId:String(user._id),requestId,metadata:{initialRole:"owner",sessionCreated:true}},db);
   result={user:{id:String(user._id),email:user.email,firstName:user.firstName,lastName:user.lastName},organization:{id:String(organization._id),name:organization.name,slug:organization.slug},role:"owner",...issued};
  });}finally{await db.endSession();}
  if(!result)fail(500,"REGISTRATION_FAILED","The account could not be created.");
  return result;
 }
-export async function login(input:{email:string;password:string;organizationSlug?:string | undefined},meta:RequestMeta):Promise<AuthResult>{
+export async function login(input:{email:string;password:string;organizationSlug?:string | undefined},meta:RequestMeta,requestId?:string):Promise<AuthResult>{
  const user=await User.findOne({email:input.email.toLowerCase()}).select("+passwordHash");
  if(!user||user.status!=="active"||!(await verifyPassword(input.password,user.passwordHash)))fail(401,"INVALID_CREDENTIALS","Email or password is incorrect.");
  const memberships=await Membership.find({userId:user._id,status:"active"}).populate({path:"organizationId",match:{status:"active"}});
@@ -55,11 +57,11 @@ export async function login(input:{email:string;password:string;organizationSlug
  if(!membership)fail(403,"NO_ACTIVE_MEMBERSHIP","No active organization membership is available for this account.");
  const organization=membership.organizationId as unknown as {_id:Types.ObjectId;name:string;slug:string};
  const db=await mongoose.startSession();let issued:Issued|undefined;
- try{await db.withTransaction(async()=>{issued=await issueSession(user._id,organization._id,meta,db);});}finally{await db.endSession();}
+ try{await db.withTransaction(async()=>{issued=await issueSession(user._id,organization._id,meta,db);await appendAuditEntry({organizationId:String(organization._id),actorUserId:String(user._id),action:"auth.login_succeeded",resourceType:"session",resourceId:issued.sessionId,requestId,metadata:{sessionCreated:true}},db);});}finally{await db.endSession();}
  if(!issued)fail(500,"LOGIN_FAILED","A secure session could not be created.");
  return {user:{id:String(user._id),email:user.email,firstName:user.firstName,lastName:user.lastName},organization:{id:String(organization._id),name:organization.name,slug:organization.slug},role:membership.role,...issued};
 }
-export async function rotateSession(refreshToken:string,meta:RequestMeta):Promise<AuthResult>{
+export async function rotateSession(refreshToken:string,meta:RequestMeta,requestId?:string):Promise<AuthResult>{
  const old=await Session.findOne({refreshTokenHash:digest(refreshToken)}).select("+refreshTokenHash");
  if(!old)fail(401,"SESSION_INVALID","The refresh session is invalid. Sign in again.");
  if(old.revokedAt){await Session.updateMany({tokenFamily:old.tokenFamily,revokedAt:null},{$set:{revokedAt:new Date()}});fail(401,"REFRESH_TOKEN_REUSE","A previously rotated refresh token was reused. The session family was revoked.");}
@@ -77,6 +79,7 @@ export async function rotateSession(refreshToken:string,meta:RequestMeta):Promis
   if(!revoked){rotationConflict=true;return;}
   issued=await issueSession(user._id,organization._id,meta,db,old.tokenFamily);
   revoked.replacedBySessionId=new Types.ObjectId(issued.sessionId);await revoked.save({session:db});
+  await appendAuditEntry({organizationId:String(organization._id),actorUserId:String(user._id),action:"auth.session_rotated",resourceType:"session",resourceId:String(revoked._id),requestId,metadata:{replacementSessionCreated:true}},db);
  });}finally{await db.endSession();}
  if(rotationConflict){
   await Session.updateMany({tokenFamily:old.tokenFamily,revokedAt:null},{$set:{revokedAt:new Date()}});
@@ -92,22 +95,51 @@ export async function listOrganizations(userId:string){
  const memberships=await Membership.find({userId,status:"active"}).populate({path:"organizationId",match:{status:"active"}});
  return memberships.filter(m=>m.organizationId).map(m=>({organization:m.organizationId,role:m.role}));
 }
-export async function createOrganization(userId:string,name:string,slugInput:string|undefined){
+export async function createOrganization(userId:string,name:string,slugInput:string|undefined,requestId?:string){
  const slug=slugInput?.trim().toLowerCase()||slugify(name);
  if(slug.length<3)fail(400,"INVALID_ORGANIZATION_SLUG","Organization slug must contain at least three characters.");
  const db=await mongoose.startSession();let organization:unknown;
- try{await db.withTransaction(async()=>{const [org]=await Organization.create([{name,slug}],{session:db});if(!org)fail(500,"ORGANIZATION_CREATE_FAILED","Organization could not be created.");await Membership.create([{userId,organizationId:org._id,role:"owner",status:"active"}],{session:db});organization=org;});}finally{await db.endSession();}
+ try{await db.withTransaction(async()=>{
+  const [org]=await Organization.create([{name,slug}],{session:db});
+  if(!org)fail(500,"ORGANIZATION_CREATE_FAILED","Organization could not be created.");
+  await Membership.create([{userId,organizationId:org._id,role:"owner",status:"active"}],{session:db});
+  await appendAuditEntry({
+   organizationId:String(org._id),actorUserId:userId,action:"organization.created",
+   resourceType:"organization",resourceId:String(org._id),requestId,
+   metadata:{ownerMembershipCreated:true}
+  },db);
+  organization=org;
+ });}finally{await db.endSession();}
  return organization;
 }
-export async function addOrganizationMember(organizationId:string,actorRole:string,email:string,role:(typeof ORGANIZATION_ROLES)[number]){
+export async function addOrganizationMember(organizationId:string,actorUserId:string,actorRole:string,email:string,role:(typeof ORGANIZATION_ROLES)[number],requestId?:string){
  if(actorRole!=="owner"&&actorRole!=="admin")fail(403,"MEMBERSHIP_ADMIN_REQUIRED","Only organization owners and admins can add members.");
  if(role==="owner"&&actorRole!=="owner")fail(403,"OWNER_ASSIGNMENT_RESTRICTED","Only an existing owner can grant the owner role.");
- const user=await User.findOne({email:email.toLowerCase(),status:"active"}).select("_id email firstName lastName");
- if(!user)fail(404,"USER_NOT_FOUND","Create the user account before adding them to this organization.");
- return Membership.create({userId:user._id,organizationId,role,status:"active"});
+ const db=await mongoose.startSession();let membership:unknown;
+ try{await db.withTransaction(async()=>{
+  const user=await User.findOne({email:email.toLowerCase(),status:"active"}).session(db).select("_id");
+  if(!user)fail(404,"USER_NOT_FOUND","Create the user account before adding them to this organization.");
+  const existing=await Membership.findOne({userId:user._id,organizationId,status:"active"}).session(db).select("_id");
+  if(existing)fail(409,"MEMBERSHIP_ALREADY_EXISTS","This user is already an active member of the organization.");
+  const [created]=await Membership.create([{userId:user._id,organizationId,role,status:"active"}],{session:db});
+  if(!created)fail(500,"MEMBERSHIP_CREATE_FAILED","The organization membership could not be created.");
+  await appendAuditEntry({
+   organizationId,actorUserId,action:"organization.member_added",resourceType:"membership",
+   resourceId:String(created._id),requestId,metadata:{role}
+  },db);
+  membership=created;
+ });}finally{await db.endSession();}
+ return membership;
 }
 
-export async function revokeRefreshToken(refreshToken:string|undefined){
+export async function revokeRefreshToken(refreshToken:string|undefined,requestId?:string){
  if(!refreshToken)return;
- await Session.updateOne({refreshTokenHash:digest(refreshToken),revokedAt:null},{$set:{revokedAt:new Date()}});
+ const db=await mongoose.startSession();
+ try{await db.withTransaction(async()=>{
+  const session=await Session.findOne({refreshTokenHash:digest(refreshToken),revokedAt:null}).session(db).select("_id userId organizationId");
+  if(!session)return;
+  const revoked=await Session.updateOne({_id:session._id,revokedAt:null},{$set:{revokedAt:new Date()}},{session:db});
+  if(revoked.modifiedCount!==1)return;
+  await appendAuditEntry({organizationId:String(session.organizationId),actorUserId:String(session.userId),action:"auth.logout",resourceType:"session",resourceId:String(session._id),requestId,metadata:{sessionRevoked:true}},db);
+ });}finally{await db.endSession();}
 }
