@@ -7,6 +7,7 @@ import {Session} from "../models/session.model.js";
 import {User} from "../models/user.model.js";
 import {hashPassword,verifyPassword} from "../security/password.js";
 import {createAccessToken} from "../security/tokens.js";
+import { appendAuditEntry } from "./audit-ledger.service.js";
 
 export class AuthError extends Error{
  constructor(public status:number,public code:string,message:string){super(message);this.name="AuthError";}
@@ -87,19 +88,41 @@ export async function listOrganizations(userId:string){
  const memberships=await Membership.find({userId,status:"active"}).populate({path:"organizationId",match:{status:"active"}});
  return memberships.filter(m=>m.organizationId).map(m=>({organization:m.organizationId,role:m.role}));
 }
-export async function createOrganization(userId:string,name:string,slugInput:string|undefined){
+export async function createOrganization(userId:string,name:string,slugInput:string|undefined,requestId?:string){
  const slug=slugInput?.trim().toLowerCase()||slugify(name);
  if(slug.length<3)fail(400,"INVALID_ORGANIZATION_SLUG","Organization slug must contain at least three characters.");
  const db=await mongoose.startSession();let organization:unknown;
- try{await db.withTransaction(async()=>{const [org]=await Organization.create([{name,slug}],{session:db});if(!org)fail(500,"ORGANIZATION_CREATE_FAILED","Organization could not be created.");await Membership.create([{userId,organizationId:org._id,role:"owner",status:"active"}],{session:db});organization=org;});}finally{await db.endSession();}
+ try{await db.withTransaction(async()=>{
+  const [org]=await Organization.create([{name,slug}],{session:db});
+  if(!org)fail(500,"ORGANIZATION_CREATE_FAILED","Organization could not be created.");
+  await Membership.create([{userId,organizationId:org._id,role:"owner",status:"active"}],{session:db});
+  await appendAuditEntry({
+   organizationId:String(org._id),actorUserId:userId,action:"organization.created",
+   resourceType:"organization",resourceId:String(org._id),requestId,
+   metadata:{ownerMembershipCreated:true}
+  },db);
+  organization=org;
+ });}finally{await db.endSession();}
  return organization;
 }
-export async function addOrganizationMember(organizationId:string,actorRole:string,email:string,role:(typeof ORGANIZATION_ROLES)[number]){
+export async function addOrganizationMember(organizationId:string,actorUserId:string,actorRole:string,email:string,role:(typeof ORGANIZATION_ROLES)[number],requestId?:string){
  if(actorRole!=="owner"&&actorRole!=="admin")fail(403,"MEMBERSHIP_ADMIN_REQUIRED","Only organization owners and admins can add members.");
  if(role==="owner"&&actorRole!=="owner")fail(403,"OWNER_ASSIGNMENT_RESTRICTED","Only an existing owner can grant the owner role.");
- const user=await User.findOne({email:email.toLowerCase(),status:"active"}).select("_id email firstName lastName");
- if(!user)fail(404,"USER_NOT_FOUND","Create the user account before adding them to this organization.");
- return Membership.create({userId:user._id,organizationId,role,status:"active"});
+ const db=await mongoose.startSession();let membership:unknown;
+ try{await db.withTransaction(async()=>{
+  const user=await User.findOne({email:email.toLowerCase(),status:"active"}).session(db).select("_id");
+  if(!user)fail(404,"USER_NOT_FOUND","Create the user account before adding them to this organization.");
+  const existing=await Membership.findOne({userId:user._id,organizationId,status:"active"}).session(db).select("_id");
+  if(existing)fail(409,"MEMBERSHIP_ALREADY_EXISTS","This user is already an active member of the organization.");
+  const [created]=await Membership.create([{userId:user._id,organizationId,role,status:"active"}],{session:db});
+  if(!created)fail(500,"MEMBERSHIP_CREATE_FAILED","The organization membership could not be created.");
+  await appendAuditEntry({
+   organizationId,actorUserId,action:"organization.member_added",resourceType:"membership",
+   resourceId:String(created._id),requestId,metadata:{role}
+  },db);
+  membership=created;
+ });}finally{await db.endSession();}
+ return membership;
 }
 
 export async function revokeRefreshToken(refreshToken:string|undefined){
