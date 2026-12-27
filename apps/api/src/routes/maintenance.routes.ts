@@ -108,18 +108,25 @@ maintenanceRouter.post("/", requireRoles(...managers), async (req, res, next) =>
       // the write. The tenant audit-ledger head provides a shared write-conflict
       // point across scheduling and maintenance mutations.
       if (input.plannedDowntimeStartAt && input.plannedDowntimeEndAt) {
+        // Re-materialize validated scalar dates and identifiers into concrete
+        // BSON-safe values before they enter MongoDB query filters.
+        const downtimeStart = new Date(input.plannedDowntimeStartAt.getTime());
+        const downtimeEnd = new Date(input.plannedDowntimeEndAt.getTime());
+        const organizationId = new Types.ObjectId(req.auth!.organizationId);
+        const assetId = new Types.ObjectId(input.assetId);
+        const plantId = new Types.ObjectId(input.plantId);
         const maintenanceConflict = await MaintenanceWorkOrder.findOne({
-          organizationId: new Types.ObjectId(req.auth!.organizationId), assetId: new Types.ObjectId(input.assetId),
+          organizationId, assetId,
           status: { $in: ["requested", "assigned", "in_progress", "on_hold"] },
           $or: [
-            { plannedDowntimeStartAt: { $lt: input.plannedDowntimeEndAt }, plannedDowntimeEndAt: { $gt: input.plannedDowntimeStartAt } },
-            { downtimeIntervals: { $elemMatch: { startedAt: { $lt: input.plannedDowntimeEndAt }, endedAt: { $exists: false } } } }
+            { plannedDowntimeStartAt: { $lt: downtimeEnd }, plannedDowntimeEndAt: { $gt: downtimeStart } },
+            { downtimeIntervals: { $elemMatch: { startedAt: { $lt: downtimeEnd }, endedAt: { $exists: false } } } }
           ]
         }).session(session).select("workOrderNumber").lean();
         const productionConflict = await ProductionSchedule.findOne({
-          organizationId: req.auth!.organizationId, plantId: input.plantId, assetId: input.assetId,
+          organizationId, plantId, assetId,
           status: { $in: ["planned", "published"] },
-          scheduledStartAt: { $lt: input.plannedDowntimeEndAt }, scheduledEndAt: { $gt: input.plannedDowntimeStartAt }
+          scheduledStartAt: { $lt: downtimeEnd }, scheduledEndAt: { $gt: downtimeStart }
         }).session(session).select("productionOrderId").populate("productionOrderId", "orderNumber").lean();
         if (maintenanceConflict) return { conflict: { code: "MAINTENANCE_WINDOW_CONFLICT", message: "Another active maintenance work order already reserves this asset during the requested downtime window.", conflictingWorkOrder: maintenanceConflict.workOrderNumber } } as const;
         if (productionConflict) return { conflict: { code: "PRODUCTION_SCHEDULE_CONFLICT", message: "An active production schedule already reserves this asset during the requested downtime window.", conflictingOrder: (productionConflict.productionOrderId as unknown as { orderNumber?: string })?.orderNumber } } as const;
