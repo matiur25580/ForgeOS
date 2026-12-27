@@ -12,9 +12,11 @@ organizationRouter.post("/:organizationId/members",requireRoles("owner","admin")
 organizationRouter.patch("/:organizationId/members/:membershipId/status",requireRoles("owner","admin"),async(req,res,next)=>{try{
  const organization=await Organization.findOne({_id:req.params.organizationId,status:"active"}).select("_id");
  if(!organization||String(organization._id)!==req.auth!.organizationId){res.status(404).json({success:false,error:{code:"ORGANIZATION_NOT_FOUND",message:"The organization was not found in the active tenant context."}});return;}
+ const membershipId=req.params.membershipId;
+ if(typeof membershipId!=="string"||!membershipId){res.status(400).json({success:false,error:{code:"INVALID_MEMBERSHIP_ID",message:"A valid membership ID is required."}});return;}
  const input=updateMemberStatusSchema.parse(req.body);
  const membership=await updateOrganizationMemberStatus(
-  req.auth!.organizationId,req.params.membershipId,req.auth!.userId,req.auth!.role,input.status,req.requestId
+  req.auth!.organizationId,membershipId,req.auth!.userId,req.auth!.role,input.status,req.requestId
  );
  res.json({success:true,data:{membership}});
 }catch(error){next(error);}});
