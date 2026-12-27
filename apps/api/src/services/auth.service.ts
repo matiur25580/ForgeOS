@@ -70,13 +70,18 @@ export async function rotateSession(refreshToken:string,meta:RequestMeta):Promis
   Membership.findOne({userId:old.userId,organizationId:old.organizationId,status:"active"})
  ]);
  if(!user||!organization||!membership){await Session.updateMany({tokenFamily:old.tokenFamily,revokedAt:null},{$set:{revokedAt:new Date()}});fail(401,"MEMBERSHIP_REVOKED","The account or organization membership is no longer active.");}
- const db=await mongoose.startSession();let issued:Issued|undefined;
+ const db=await mongoose.startSession();let issued:Issued|undefined;let rotationConflict=false;
  try{await db.withTransaction(async()=>{
-  const revoked=await Session.findOneAndUpdate({_id:old._id,revokedAt:null,expiresAt:{$gt:new Date()}},{$set:{revokedAt:new Date(),lastUsedAt:new Date()}},{new:true,session:db});
-  if(!revoked)fail(401,"SESSION_ROTATION_CONFLICT","The refresh token has already been used.");
+  const rotatedAt=new Date();
+  const revoked=await Session.findOneAndUpdate({_id:old._id,revokedAt:null,expiresAt:{$gt:rotatedAt}},{$set:{revokedAt:rotatedAt,lastUsedAt:rotatedAt}},{new:true,session:db});
+  if(!revoked){rotationConflict=true;return;}
   issued=await issueSession(user._id,organization._id,meta,db,old.tokenFamily);
   revoked.replacedBySessionId=new Types.ObjectId(issued.sessionId);await revoked.save({session:db});
  });}finally{await db.endSession();}
+ if(rotationConflict){
+  await Session.updateMany({tokenFamily:old.tokenFamily,revokedAt:null},{$set:{revokedAt:new Date()}});
+  fail(401,"REFRESH_TOKEN_REUSE","A refresh token was already consumed during a concurrent rotation. The session family was revoked.");
+ }
  if(!issued)fail(500,"SESSION_ROTATION_FAILED","The session could not be refreshed.");
  return {user:{id:String(user._id),email:user.email,firstName:user.firstName,lastName:user.lastName},organization:{id:String(organization._id),name:organization.name,slug:organization.slug},role:membership.role,...issued};
 }

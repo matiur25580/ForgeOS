@@ -25,6 +25,13 @@ HTTP-level tests exercise the API without a live database for generated and call
 - The API JSON parser is capped at 1 MB.
 - Liveness and database readiness endpoints are separate.
 
+### Refresh-token replay during concurrent rotation
+- Refresh-token rotation now treats a failed conditional claim of an unexpired, unrevoked session as a replay conflict. The conflict is recorded through the transaction callback, then the entire token family is revoked after the transaction completes; this also invalidates a replacement session that may have been issued by the competing request.
+- The successful request still uses a conditional database update (`revokedAt: null` and `expiresAt > now`) as the one-time claim. Only the request that claims the old session can issue a replacement token.
+- `apps/api/src/services/auth-session.integration.test.ts` exercises two concurrent rotations and asserts that only one request succeeds and every session in the token family ends revoked.
+- Run the database-backed test against a MongoDB replica set (transactions are required): set `FORGEOS_MONGODB_INTEGRATION_URI` and run `npm test --workspace @forgeos/api`. The test is skipped when that variable is absent.
+- This hardening does not replace the remaining cross-tenant, full business-mutation/audit atomicity, backup/restore, dependency-audit and production security gates listed below.
+
 ## Remaining production gates — not claimed as complete
 1. MongoDB-backed integration tests for cross-tenant isolation and concurrency across all resource routes.
 2. Transactional coupling of every business mutation and its event/audit writes; several maintenance and quality paths still have multi-document partial-failure windows.
