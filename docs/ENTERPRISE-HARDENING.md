@@ -19,6 +19,7 @@
 ### Regression tests
 - HTTP-level tests exercise the API without a live database for generated and caller-supplied request IDs, invalid ID replacement, Helmet headers, no-store behavior, CORS preflight, and safe not-found responses.
 - A MongoDB replica-set integration test races two refresh requests using the same refresh token and asserts that no more than one rotation succeeds, the original session is revoked, and multiple active replacements cannot be left behind. The test runs in CI when `FORGEOS_MONGODB_INTEGRATION_URI` is configured.
+- A two-organization API integration test verifies that tenant A cannot list or read tenant B's plants, assets, production orders, materials, inventory lots or quality plans; cannot update tenant B's asset; cannot create assets or inventory receipts using tenant B's references; and cannot add members through tenant B's organization route. It also confirms tenant B's asset remains unchanged and accessible to tenant B.
 
 ## Existing controls confirmed during review
 - Access tokens are verified and each request re-checks active user, organization, membership and session state.
