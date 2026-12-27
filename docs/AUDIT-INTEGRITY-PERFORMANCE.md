@@ -18,11 +18,11 @@ The hash is calculated from a canonical JSON representation with sorted object k
 - Production order create, status transition, operation start and operation completion/output.
 - Asset create, update and status transition.
 - Maintenance work-order status transition and downtime start/end (including linked asset status and domain events).
-- Quality inspection create and completion, including generated non-conformance records.
+- Quality plan creation; quality inspection create and completion, including generated non-conformance records; non-conformance disposition and closure; corrective-action creation and status transitions.
 
 These paths commit the business write, corresponding operational event(s), and audit ledger entry together. A failed transaction aborts all writes in that unit.
 
-Other write paths (including organization/member administration, authentication/session events, quality-plan changes, non-conformance disposition/closure and corrective-action lifecycle) still need explicit ledger instrumentation. Existing operational event collections remain useful domain history but are not a replacement for the new ledger.
+Quality-plan creation, non-conformance disposition and closure, and corrective-action creation/status transitions now also write their tenant audit entry in the same MongoDB transaction as the business mutation. Their state checks are repeated inside the transaction so concurrent transitions cannot commit from stale pre-transaction reads. Organization/member administration and authentication/session events still need explicit ledger instrumentation. Existing operational event collections remain useful domain history but are not a replacement for the new ledger.
 
 ## Integrity controls and verification
 
