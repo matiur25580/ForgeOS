@@ -1,7 +1,12 @@
 name: Bootstrap npm lockfile
 
 on:
-  workflow_dispatch:
+  push:
+    branches: ["chore/**"]
+    paths:
+      - ".github/workflows/bootstrap-lockfile.yml"
+      - "package.json"
+      - "apps/**/package.json"
 
 permissions:
   contents: write
@@ -12,7 +17,6 @@ concurrency:
 
 jobs:
   generate-lockfile:
-    if: startsWith(github.ref, 'refs/heads/chore/')
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
