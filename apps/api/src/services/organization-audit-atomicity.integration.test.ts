@@ -101,7 +101,7 @@ test("organization and membership administration commit atomically with tenant a
     });
     assert.equal(failed.status, 500);
     assert.equal(await Organization.countDocuments({ slug: failedSlug }), 0);
-    assert.equal(await AuditLedgerEntry.countDocuments({ organizationId: owner.organization.id }), 0);
+    assert.equal(await AuditLedgerEntry.countDocuments({ organizationId: owner.organization.id }), 1);
   } finally {
     outboxModel.create = originalCreate;
   }
@@ -138,9 +138,9 @@ test("organization and membership administration commit atomically with tenant a
   const createdOrgEntries = await AuditLedgerEntry.find({ organizationId: createdOrganizationId }).sort({ sequence: 1 }).lean();
   assert.deepEqual(createdOrgEntries.map(entry => entry.action), ["organization.created"]);
   const ownerOrgEntries = await AuditLedgerEntry.find({ organizationId: owner.organization.id }).sort({ sequence: 1 }).lean();
-  assert.deepEqual(ownerOrgEntries.map(entry => entry.action), ["organization.member_added"]);
+  assert.deepEqual(ownerOrgEntries.map(entry => entry.action), ["auth.registered", "organization.member_added"]);
   assert.equal((await verifyAuditChain(createdOrganizationId)).valid, true);
   assert.equal((await verifyAuditChain(owner.organization.id)).valid, true);
   assert.equal(await AuditOutbox.countDocuments({ organizationId: createdOrganizationId }), 1);
-  assert.equal(await AuditOutbox.countDocuments({ organizationId: owner.organization.id }), 1);
+  assert.equal(await AuditOutbox.countDocuments({ organizationId: owner.organization.id }), 2);
 });
