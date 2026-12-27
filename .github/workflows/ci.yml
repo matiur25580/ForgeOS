@@ -19,6 +19,37 @@ jobs:
         with:
           node-version: 22
       - run: npm install
+      - name: Audit resolved npm dependencies
+        shell: bash
+        run: |
+          set +e
+          npm audit --json > /tmp/forgeos-audit-all.json
+          npm audit --omit=dev --json > /tmp/forgeos-audit-production.json
+          node --input-type=commonjs <<'NODE'
+          const fs = require('node:fs');
+          for (const [label, file] of [
+            ['all dependencies', '/tmp/forgeos-audit-all.json'],
+            ['production dependencies', '/tmp/forgeos-audit-production.json']
+          ]) {
+            const report = JSON.parse(fs.readFileSync(file, 'utf8'));
+            const counts = report.metadata?.vulnerabilities ?? {};
+            console.log(`\n=== npm audit: ${label} ===`);
+            console.log(JSON.stringify(counts));
+            for (const [name, item] of Object.entries(report.vulnerabilities ?? {})) {
+              console.log(JSON.stringify({
+                package: name,
+                severity: item.severity,
+                direct: item.isDirect,
+                range: item.range,
+                fixAvailable: item.fixAvailable,
+                via: item.via.map(entry => typeof entry === 'string'
+                  ? entry
+                  : { title: entry.title, url: entry.url, range: entry.range, severity: entry.severity })
+              }));
+            }
+          }
+          NODE
+          exit 0
       - run: npm run typecheck
       - run: npm run build
       - run: npm run lint
