@@ -136,11 +136,21 @@ export async function createOrganization(userId:string,name:string,slugInput:str
  });}finally{await db.endSession();}
  return organization;
 }
+async function lockOrganizationMembershipWrites(organizationId:string,session:mongoose.ClientSession):Promise<void>{
+ const result=await Organization.updateOne(
+  {_id:organizationId,status:"active"},
+  {$inc:{membershipRevision:1}},
+  {session}
+ );
+ if(result.modifiedCount!==1)fail(404,"ORGANIZATION_NOT_FOUND","The organization is not active.");
+}
+
 export async function addOrganizationMember(organizationId:string,actorUserId:string,actorRole:string,email:string,role:(typeof ORGANIZATION_ROLES)[number],requestId?:string){
  if(actorRole!=="owner"&&actorRole!=="admin")fail(403,"MEMBERSHIP_ADMIN_REQUIRED","Only organization owners and admins can add members.");
  if(role==="owner"&&actorRole!=="owner")fail(403,"OWNER_ASSIGNMENT_RESTRICTED","Only an existing owner can grant the owner role.");
  const db=await mongoose.startSession();let membership:unknown;
  try{await db.withTransaction(async()=>{
+  await lockOrganizationMembershipWrites(organizationId,db);
   const user=await User.findOne({email:email.toLowerCase(),status:"active"}).session(db).select("_id");
   if(!user)fail(404,"USER_NOT_FOUND","Create the user account before adding them to this organization.");
   const existing=await Membership.findOne({userId:user._id,organizationId,status:"active"}).session(db).select("_id");
@@ -168,6 +178,7 @@ export async function updateOrganizationMemberStatus(
  if(actorRole!=="owner"&&actorRole!=="admin")fail(403,"MEMBERSHIP_ADMIN_REQUIRED","Only organization owners and admins can manage members.");
  const db=await mongoose.startSession();let updated:unknown;
  try{await db.withTransaction(async()=>{
+  await lockOrganizationMembershipWrites(organizationId,db);
   const membership=await Membership.findOne({_id:membershipId,organizationId}).session(db);
   if(!membership)fail(404,"MEMBERSHIP_NOT_FOUND","The membership was not found in the active organization.");
   if(membership.role==="owner"&&actorRole!=="owner")fail(403,"OWNER_MEMBERSHIP_PROTECTED","Only an organization owner can manage an owner membership.");
