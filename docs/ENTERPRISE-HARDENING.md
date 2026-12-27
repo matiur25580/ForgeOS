@@ -11,7 +11,7 @@
 ### Automated security maintenance
 - A fresh GitHub Actions audit on 2026-12-27 reported **zero vulnerabilities** across the resolved dependency tree and **zero vulnerabilities** in production dependencies. This supersedes the older four-finding snapshot recorded in an earlier review; the currently resolved graph did not require package-version changes.
 - CI now prints both full-tree and production-only audit summaries and enforces `npm audit --audit-level=high`, so high and critical findings fail validation.
-- On `chore/**` branches, a dedicated CI bootstrap job generates the single root npm workspaces lockfile with lifecycle scripts disabled, commits only `package-lock.json`, and then the validation job checks out the updated branch and runs `npm ci`. The bootstrap job alone receives `contents: write`; the validation job remains read-only. On pull-request runs, the bootstrap job is skipped and validation uses the PR merge ref, which must include the committed lockfile.
+- A root `package-lock.json` (npm lockfile version 3) is now committed and records the root, API and web workspaces. On `chore/**` pushes, a dedicated bootstrap job can regenerate it when package manifests change; that job alone receives `contents: write`, while validation remains read-only. The validation job checks out the updated branch and uses `npm ci`. Pull-request validation uses the committed lockfile from the PR merge ref.
 - CodeQL analyzes JavaScript/TypeScript on main pushes, pull requests and a weekly schedule.
 - Dependabot checks npm workspaces and GitHub Actions dependencies weekly and groups routine update pull requests.
 - `SECURITY.md` documents private vulnerability reporting and industrial-safety boundaries.
@@ -32,7 +32,7 @@
 1. MongoDB-backed integration tests for cross-tenant isolation and concurrency across all resource routes.
 2. Transactional coupling of every business mutation and its event/audit writes; several maintenance and quality paths still have multi-document partial-failure windows.
 3. A durable, externally retained, tamper-evident audit ledger and independent verification process; existing domain event collections are not cryptographically immutable.
-4. Confirm the branch CI bootstrap job commits `package-lock.json`, then verify the subsequent validation job passes with `npm ci`.
+4. Keep `package-lock.json` synchronized with workspace manifest changes; use `npm install` to intentionally update it during dependency changes and `npm ci` for clean CI/release installs.
 5. Deployment-specific secret management, TLS termination, WAF/network policy, least-privilege database credentials, backups and tested restore drills.
 6. Load tests, query-plan review and production observability/alerting with log/trace export.
 7. A maintainer review of CodeQL alerts and Dependabot advisories; automated scanning does not itself prove the absence of vulnerabilities.
