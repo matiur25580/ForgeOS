@@ -61,17 +61,46 @@ export async function login(input:{email:string;password:string;organizationSlug
  if(!issued)fail(500,"LOGIN_FAILED","A secure session could not be created.");
  return {user:{id:String(user._id),email:user.email,firstName:user.firstName,lastName:user.lastName},organization:{id:String(organization._id),name:organization.name,slug:organization.slug},role:membership.role,...issued};
 }
+async function revokeSessionFamilyWithAudit(
+ session:{_id:Types.ObjectId;tokenFamily:string;userId:Types.ObjectId;organizationId:Types.ObjectId},
+ action:"auth.refresh_reuse_detected"|"auth.session_expired"|"auth.membership_revoked",
+ requestId?:string
+):Promise<void>{
+ const db=await mongoose.startSession();
+ try{await db.withTransaction(async()=>{
+  const result=await Session.updateMany(
+   {tokenFamily:session.tokenFamily,revokedAt:null},
+   {$set:{revokedAt:new Date()}},
+   {session:db}
+  );
+  await appendAuditEntry({
+   organizationId:String(session.organizationId),actorUserId:String(session.userId),
+   action,resourceType:"session",resourceId:String(session._id),requestId,
+   metadata:{sessionFamilyRevoked:true,revokedSessionCount:result.modifiedCount}
+  },db);
+ });}finally{await db.endSession();}
+}
+
 export async function rotateSession(refreshToken:string,meta:RequestMeta,requestId?:string):Promise<AuthResult>{
  const old=await Session.findOne({refreshTokenHash:digest(refreshToken)}).select("+refreshTokenHash");
  if(!old)fail(401,"SESSION_INVALID","The refresh session is invalid. Sign in again.");
- if(old.revokedAt){await Session.updateMany({tokenFamily:old.tokenFamily,revokedAt:null},{$set:{revokedAt:new Date()}});fail(401,"REFRESH_TOKEN_REUSE","A previously rotated refresh token was reused. The session family was revoked.");}
- if(old.expiresAt<=new Date()){old.revokedAt=new Date();await old.save();fail(401,"SESSION_EXPIRED","The refresh session has expired. Sign in again.");}
+ if(old.revokedAt){
+  await revokeSessionFamilyWithAudit(old,"auth.refresh_reuse_detected",requestId);
+  fail(401,"REFRESH_TOKEN_REUSE","A previously rotated refresh token was reused. The session family was revoked.");
+ }
+ if(old.expiresAt<=new Date()){
+  await revokeSessionFamilyWithAudit(old,"auth.session_expired",requestId);
+  fail(401,"SESSION_EXPIRED","The refresh session has expired. Sign in again.");
+ }
  const [user,organization,membership]=await Promise.all([
   User.findOne({_id:old.userId,status:"active"}).select("_id email firstName lastName"),
   Organization.findOne({_id:old.organizationId,status:"active"}).select("_id name slug"),
   Membership.findOne({userId:old.userId,organizationId:old.organizationId,status:"active"})
  ]);
- if(!user||!organization||!membership){await Session.updateMany({tokenFamily:old.tokenFamily,revokedAt:null},{$set:{revokedAt:new Date()}});fail(401,"MEMBERSHIP_REVOKED","The account or organization membership is no longer active.");}
+ if(!user||!organization||!membership){
+  await revokeSessionFamilyWithAudit(old,"auth.membership_revoked",requestId);
+  fail(401,"MEMBERSHIP_REVOKED","The account or organization membership is no longer active.");
+ }
  const db=await mongoose.startSession();let issued:Issued|undefined;
  try{await db.withTransaction(async()=>{
   const revoked=await Session.findOneAndUpdate({_id:old._id,revokedAt:null,expiresAt:{$gt:new Date()}},{$set:{revokedAt:new Date(),lastUsedAt:new Date()}},{new:true,session:db});
