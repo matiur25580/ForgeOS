@@ -34,7 +34,7 @@ after(async () => {
     if (organizationIds.length) {
       await Promise.all([
         Membership.deleteMany({ organizationId: { $in: organizationIds } }),
-        AuditLedgerEntry.collection.deleteMany({ organizationId: { $in: organizationIds } }),
+        AuditLedgerEntry.collection.deleteMany({ organizationId: { $in: organizationIds.map(id => new mongoose.Types.ObjectId(id)) } }),
         AuditLedgerHead.deleteMany({ organizationId: { $in: organizationIds } }),
         AuditOutbox.deleteMany({ organizationId: { $in: organizationIds } }),
         Organization.deleteMany({ _id: { $in: organizationIds } })
