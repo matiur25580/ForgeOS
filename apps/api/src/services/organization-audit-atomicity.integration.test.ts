@@ -12,7 +12,7 @@ process.env.API_PREFIX = "/api/v1";
 const integrationUri = process.env.FORGEOS_MONGODB_INTEGRATION_URI;
 const mongoose = (await import("mongoose")).default;
 const { app } = await import("../app.js");
-const { register } = await import("./auth.service.js");
+const { register, login } = await import("./auth.service.js");
 const { Organization } = await import("../models/organization.model.js");
 const { Membership } = await import("../models/membership.model.js");
 const { User } = await import("../models/user.model.js");
@@ -134,13 +134,43 @@ test("organization and membership administration commit atomically with tenant a
     method: "POST", body: json({ email: member.user.email, role: "viewer" })
   });
   assert.equal(added.status, 201);
+  const addedBody = await added.json() as { data: { membership: { _id: string } } };
+  const membershipId = addedBody.data.membership._id;
+
+  const memberSession = await login({
+    email: member.user.email, password: "Test-only-password-42!", organizationSlug: owner.organization.slug
+  }, { ipAddress: "127.0.0.1", userAgent: "membership status integration test" }, "member-status-login");
+  const statusPath = `/api/v1/organizations/${owner.organization.id}/members/${membershipId}/status`;
+  const suspended = await request(statusPath, { method: "PATCH", body: json({ status: "suspended" }) });
+  assert.equal(suspended.status, 200);
+  assert.equal(await Session.countDocuments({
+    userId: member.user.id, organizationId: owner.organization.id, revokedAt: null
+  }), 0, "suspending a member must revoke all of their sessions in that tenant");
+  await assert.rejects(
+    login({ email: member.user.email, password: "Test-only-password-42!", organizationSlug: owner.organization.slug },
+      { ipAddress: "127.0.0.1", userAgent: "membership status integration test" }),
+    { code: "ORGANIZATION_ACCESS_DENIED" }
+  );
+
+  const reactivated = await request(statusPath, { method: "PATCH", body: json({ status: "active" }) });
+  assert.equal(reactivated.status, 200);
+  const memberSessionAfterReactivation = await login({
+    email: member.user.email, password: "Test-only-password-42!", organizationSlug: owner.organization.slug
+  }, { ipAddress: "127.0.0.1", userAgent: "membership status integration test" }, "member-status-login-again");
+  const revoked = await request(statusPath, { method: "PATCH", body: json({ status: "revoked" }) });
+  assert.equal(revoked.status, 200);
+  assert.equal(await Session.countDocuments({
+    userId: member.user.id, organizationId: owner.organization.id, revokedAt: null
+  }), 0, "revoking a member must revoke all of their sessions in that tenant");
+  assert.ok(memberSession.accessToken);
+  assert.ok(memberSessionAfterReactivation.accessToken);
 
   const createdOrgEntries = await AuditLedgerEntry.find({ organizationId: createdOrganizationId }).sort({ sequence: 1 }).lean();
   assert.deepEqual(createdOrgEntries.map(entry => entry.action), ["organization.created"]);
   const ownerOrgEntries = await AuditLedgerEntry.find({ organizationId: owner.organization.id }).sort({ sequence: 1 }).lean();
-  assert.deepEqual(ownerOrgEntries.map(entry => entry.action), ["auth.registered", "organization.member_added"]);
+  assert.deepEqual(ownerOrgEntries.map(entry => entry.action), ["auth.registered", "organization.member_added", "organization.member_status_changed", "organization.member_status_changed", "organization.member_status_changed"]);
   assert.equal((await verifyAuditChain(createdOrganizationId)).valid, true);
   assert.equal((await verifyAuditChain(owner.organization.id)).valid, true);
   assert.equal(await AuditOutbox.countDocuments({ organizationId: createdOrganizationId }), 1);
-  assert.equal(await AuditOutbox.countDocuments({ organizationId: owner.organization.id }), 2);
+  assert.equal(await AuditOutbox.countDocuments({ organizationId: owner.organization.id }), 5);
 });
