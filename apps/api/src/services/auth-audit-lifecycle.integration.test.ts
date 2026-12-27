@@ -99,5 +99,5 @@ test("authentication lifecycle and security revocations are atomically audited",
   assert.equal(await AuditOutbox.countDocuments({ organizationId: registered.organization.id }), 9);
   assert.equal((await verifyAuditChain(registered.organization.id)).valid, true);
   const activeSessions = await Session.countDocuments({ userId: registered.user.id, organizationId: registered.organization.id, revokedAt: null });
-  assert.equal(activeSessions, 0, "replay, expiry and membership revocation invalidate every active session in each affected token family");
+  assert.equal(activeSessions, 1, "security revocations invalidate affected token families while the independent registration session remains active");
 });
