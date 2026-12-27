@@ -35,7 +35,7 @@
 
 ## Remaining production gates — not claimed as complete
 1. MongoDB-backed integration tests for cross-tenant isolation and concurrency across all resource routes.
-2. Extend transactional audit coverage to remaining organization, membership and session-administration operations; registration, login, refresh rotation, logout, refresh-token replay, session expiry and membership-revocation paths are now coupled to the tenant ledger.
+2. Extend transactional audit coverage to remaining session-administration operations; registration, login, refresh rotation, logout, refresh-token replay, session expiry, organization creation/member addition, and member activation/suspension/revocation are now coupled to the tenant ledger.
 3. A durable, externally retained, tamper-evident audit ledger and independent verification process; existing domain event collections are not cryptographically immutable.
 4. Keep `package-lock.json` synchronized with workspace manifest changes; use `npm install` to intentionally update it during dependency changes and `npm ci` for clean CI/release installs.
 5. Deployment-specific secret management, TLS termination, WAF/network policy, least-privilege database credentials, backups and tested restore drills.
@@ -48,6 +48,8 @@ ForgeOS is an operations coordination application, not a safety-rated industrial
 ## Audit checkpoint verification
 
 The owner/admin checkpoint verification endpoint checks two independent properties: the HMAC signature over the checkpoint payload, and the complete tenant audit-ledger prefix through the checkpoint sequence. It rejects missing, reordered, truncated, tampered or cross-tenant ledger entries even when a checkpoint signature itself is valid. A checkpoint remains valid against its historical prefix when later ledger entries are appended. Export checkpoint payloads and retain them outside the application database to protect against a database administrator rewriting both ledger data and locally stored checkpoint records.
+
+Member status changes (`active`, `suspended`, `revoked`) are performed transactionally with `organization.member_status_changed` audit/outbox entries. Suspending or revoking a membership also revokes all refresh sessions for that user in the affected tenant; reactivation does not resurrect old sessions. The final active owner is protected from suspension or revocation, and admins cannot alter owner memberships.
 
 ## Authentication and session audit coverage
 
