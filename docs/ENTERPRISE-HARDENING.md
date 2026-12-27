@@ -44,3 +44,14 @@
 8. Industrial cybersecurity assessment and safety review before connecting to PLC/SCADA or other OT systems.
 
 ForgeOS is an operations coordination application, not a safety-rated industrial control system. Do not connect it to safety-critical control loops without a separate architecture, threat model and formal safety review.
+
+## Authentication and session audit coverage
+
+Successful authentication lifecycle transitions append tenant audit-ledger entries and outbox events inside the same MongoDB transaction as the corresponding session mutation:
+
+- `auth.registered`: account, organization, owner membership and initial session creation.
+- `auth.login_succeeded`: session creation after credential and membership validation.
+- `auth.session_rotated`: refresh-session revocation and replacement-session creation.
+- `auth.logout`: refresh-session revocation.
+
+Request correlation IDs are propagated from the HTTP layer. Audit metadata deliberately excludes credentials, refresh tokens, cookies, email addresses and other authentication secrets. The `auth-audit-lifecycle.integration.test.ts` replica-set test verifies event ordering, request IDs, outbox delivery records and hash-chain integrity. It is gated by `FORGEOS_MONGODB_INTEGRATION_URI`.
