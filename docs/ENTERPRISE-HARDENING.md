@@ -9,8 +9,9 @@
 - Existing Helmet security headers, explicit credentialed CORS origin, JSON body limit, global API rate limit and stricter authentication rate limit remain enabled.
 
 ### Automated security maintenance
-- CI dependency installation currently reports 4 npm audit findings in the resolved dependency tree (1 moderate, 1 high, 2 critical). These alerts have not yet been triaged or remediated; obtain a fresh `npm audit --json`, identify direct/transitive dependency paths, and apply compatible updates before production release.
-- The repository currently has no committed npm lockfile, so CI uses `npm install`; dependency installation is not yet fully reproducible. Add and review a workspace lockfile before treating builds as release-grade.
+- A fresh GitHub Actions audit on 2026-12-27 reported **zero vulnerabilities** across the resolved dependency tree and **zero vulnerabilities** in production dependencies. This supersedes the older four-finding snapshot recorded in an earlier review; the currently resolved graph did not require package-version changes.
+- CI now prints both full-tree and production-only audit summaries and enforces `npm audit --audit-level=high`, so high and critical findings fail validation.
+- The repository currently has no committed npm lockfile, so CI uses `npm install` and resolves dependency ranges at run time. The zero-finding result is evidence for that run, not a guarantee of reproducible installs. Add and review a workspace lockfile as a separate dependency-governance task.
 - CodeQL analyzes JavaScript/TypeScript on main pushes, pull requests and a weekly schedule.
 - Dependabot checks npm workspaces and GitHub Actions dependencies weekly and groups routine update pull requests.
 - `SECURITY.md` documents private vulnerability reporting and industrial-safety boundaries.
@@ -31,7 +32,7 @@
 1. MongoDB-backed integration tests for cross-tenant isolation and concurrency across all resource routes.
 2. Transactional coupling of every business mutation and its event/audit writes; several maintenance and quality paths still have multi-document partial-failure windows.
 3. A durable, externally retained, tamper-evident audit ledger and independent verification process; existing domain event collections are not cryptographically immutable.
-4. Dependency vulnerability triage/remediation and a committed lockfile with reproducible CI installs.
+4. A committed workspace lockfile with reproducible CI installs; continue reviewing audit results as dependency ranges evolve.
 5. Deployment-specific secret management, TLS termination, WAF/network policy, least-privilege database credentials, backups and tested restore drills.
 6. Load tests, query-plan review and production observability/alerting with log/trace export.
 7. A maintainer review of CodeQL alerts and Dependabot advisories; automated scanning does not itself prove the absence of vulnerabilities.
