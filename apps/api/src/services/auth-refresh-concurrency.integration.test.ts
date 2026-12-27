@@ -34,6 +34,7 @@ test("concurrent refresh requests cannot create multiple active sessions from on
   const email = `refresh-race-${unique}@example.test`;
   let userId: string | undefined;
   let organizationId: string | undefined;
+  let originalSessionId: string | undefined;
 
   try {
     const initial = await register({
@@ -47,6 +48,7 @@ test("concurrent refresh requests cannot create multiple active sessions from on
 
     userId = initial.user.id;
     organizationId = initial.organization.id;
+    originalSessionId = initial.sessionId;
 
     const outcomes = await Promise.allSettled([
       rotateSession(initial.refreshToken, { ipAddress: "127.0.0.1", userAgent: "refresh-race-a" }),
@@ -56,9 +58,10 @@ test("concurrent refresh requests cannot create multiple active sessions from on
     const fulfilled = outcomes.filter(outcome => outcome.status === "fulfilled");
     assert.ok(fulfilled.length <= 1, "a refresh token must not produce more than one successful rotation");
 
-    const sessions = await Session.find({ userId, organizationId }).select("+refreshTokenHash").lean();
+    const sessions = await Session.find({ userId, organizationId }).lean();
     assert.equal(sessions.length, fulfilled.length + 1, "only the original session and at most one replacement may exist");
-    assert.ok(sessions[0]?.revokedAt, "the original refresh session must be revoked");
+    const original = await Session.findById(originalSessionId).lean();
+    assert.ok(original?.revokedAt, "the original refresh session must be revoked");
     assert.ok(
       sessions.filter(session => session.revokedAt === null).length <= 1,
       "a refresh race must never leave multiple active sessions"
