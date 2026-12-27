@@ -93,10 +93,23 @@ auditIntegrationRouter.post("/checkpoints/:checkpointId/verify", async (req, res
       algorithm: "HMAC-SHA256",
       signedAt: checkpoint.signedAt.toISOString()
     }, checkpoint.signature, env.AUDIT_CHECKPOINT_SIGNING_KEY);
-    const entries = await AuditLedgerEntry.find({
+    const ledgerRows = await AuditLedgerEntry.find({
       organizationId: req.auth!.organizationId,
       sequence: { $lte: checkpoint.sequence }
     }).sort({ sequence: 1 }).lean();
+    const entries = ledgerRows.map(entry => ({
+      organizationId: String(entry.organizationId),
+      sequence: entry.sequence,
+      actorUserId: String(entry.actorUserId),
+      action: entry.action,
+      resourceType: entry.resourceType,
+      resourceId: entry.resourceId,
+      requestId: entry.requestId ?? null,
+      occurredAt: entry.occurredAt.toISOString(),
+      metadata: entry.metadata as Record<string, string | number | boolean | null>,
+      previousHash: entry.previousHash,
+      hash: entry.hash
+    }));
     const ledgerValid = verifyCheckpointAgainstEntries({
       organizationId: String(checkpoint.organizationId),
       sequence: checkpoint.sequence,
