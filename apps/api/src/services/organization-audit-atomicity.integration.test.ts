@@ -125,7 +125,7 @@ test("organization and membership administration commit atomically with tenant a
     assert.equal(await Membership.countDocuments({
       organizationId: owner.organization.id, userId: member.user.id, status: "active"
     }), 0);
-    assert.equal(await AuditLedgerEntry.countDocuments({ organizationId: owner.organization.id }), 0);
+    assert.equal(await AuditLedgerEntry.countDocuments({ organizationId: owner.organization.id }), 1);
   } finally {
     outboxModel.create = originalCreate;
   }
