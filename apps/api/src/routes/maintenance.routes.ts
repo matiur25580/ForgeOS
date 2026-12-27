@@ -1,5 +1,6 @@
 import { Router } from "express";
 import { omitUndefined } from "../utils/omit-undefined.js";
+import { escapeRegex } from "../utils/escape-regex.js";
 import { appendAuditEntry, withMongoTransaction } from "../services/audit-ledger.service.js";
 import { validateTechnicianCapacity } from "../services/workforce-capacity.service.js";
 import { Types } from "mongoose";
@@ -48,7 +49,7 @@ maintenanceRouter.get("/", async (req, res, next) => {
     if (query.priority) filter.priority = query.priority;
     if (query.assignedTechnicianId) filter.assignedTechnicianId = query.assignedTechnicianId;
     if (req.auth!.role === "maintenance_technician") filter.assignedTechnicianId = req.auth!.userId;
-    if (query.q) filter.$or = [{ workOrderNumber: { $regex: query.q, $options: "i" } }, { title: { $regex: query.q, $options: "i" } }];
+    if (query.q) filter.$or = [{ workOrderNumber: { $regex: escapeRegex(query.q), $options: "i" } }, { title: { $regex: escapeRegex(query.q), $options: "i" } }];
     const [workOrders, total] = await Promise.all([
       MaintenanceWorkOrder.find(filter).populate("plantId", "name code").populate("assetId", "assetCode name status criticality").populate("assignedTechnicianId", "firstName lastName email").sort({ [query.sort]: query.order === "asc" ? 1 : -1, _id: 1 }).skip((query.page - 1) * query.limit).limit(query.limit).lean(),
       MaintenanceWorkOrder.countDocuments(filter)
