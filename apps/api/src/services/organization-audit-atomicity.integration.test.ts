@@ -178,9 +178,9 @@ test("organization and membership administration commit atomically with tenant a
   const createdOrgEntries = await AuditLedgerEntry.find({ organizationId: createdOrganizationId }).sort({ sequence: 1 }).lean();
   assert.deepEqual(createdOrgEntries.map(entry => entry.action), ["organization.created"]);
   const ownerOrgEntries = await AuditLedgerEntry.find({ organizationId: owner.organization.id }).sort({ sequence: 1 }).lean();
-  assert.deepEqual(ownerOrgEntries.map(entry => entry.action), ["auth.registered", "organization.member_added", "organization.member_status_changed", "organization.member_status_changed", "organization.member_status_changed"]);
+  assert.deepEqual(ownerOrgEntries.map(entry => entry.action), ["auth.registered", "organization.member_added", "auth.login_succeeded", "organization.member_status_changed", "organization.member_status_changed", "auth.login_succeeded", "organization.member_status_changed"]);
   assert.equal((await verifyAuditChain(createdOrganizationId)).valid, true);
   assert.equal((await verifyAuditChain(owner.organization.id)).valid, true);
   assert.equal(await AuditOutbox.countDocuments({ organizationId: createdOrganizationId }), 1);
-  assert.equal(await AuditOutbox.countDocuments({ organizationId: owner.organization.id }), 5);
+  assert.equal(await AuditOutbox.countDocuments({ organizationId: owner.organization.id }), 7);
 });
