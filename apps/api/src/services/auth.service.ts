@@ -156,6 +156,48 @@ export async function addOrganizationMember(organizationId:string,actorUserId:st
  return membership;
 }
 
+
+export async function updateOrganizationMemberStatus(
+ organizationId:string,
+ membershipId:string,
+ actorUserId:string,
+ actorRole:string,
+ status:"active"|"suspended"|"revoked",
+ requestId?:string
+){
+ if(actorRole!=="owner"&&actorRole!=="admin")fail(403,"MEMBERSHIP_ADMIN_REQUIRED","Only organization owners and admins can manage members.");
+ const db=await mongoose.startSession();let updated:unknown;
+ try{await db.withTransaction(async()=>{
+  const membership=await Membership.findOne({_id:membershipId,organizationId}).session(db);
+  if(!membership)fail(404,"MEMBERSHIP_NOT_FOUND","The membership was not found in the active organization.");
+  if(membership.role==="owner"&&actorRole!=="owner")fail(403,"OWNER_MEMBERSHIP_PROTECTED","Only an organization owner can manage an owner membership.");
+  if(membership.status===status){updated=membership;return;}
+  if(membership.role==="owner"&&membership.status==="active"&&status!=="active"){
+   const activeOwners=await Membership.countDocuments({organizationId,role:"owner",status:"active"}).session(db);
+   if(activeOwners<=1)fail(409,"LAST_OWNER_REQUIRED","An organization must retain at least one active owner.");
+  }
+  const previousStatus=membership.status;
+  membership.status=status;
+  await membership.save({session:db});
+  let revokedSessionCount=0;
+  if(status!=="active"){
+   const revoked=await Session.updateMany(
+    {userId:membership.userId,organizationId,revokedAt:null},
+    {$set:{revokedAt:new Date()}},
+    {session:db}
+   );
+   revokedSessionCount=revoked.modifiedCount;
+  }
+  await appendAuditEntry({
+   organizationId,actorUserId,action:"organization.member_status_changed",
+   resourceType:"membership",resourceId:String(membership._id),requestId,
+   metadata:{fromStatus:previousStatus,toStatus:status,revokedSessionCount}
+  },db);
+  updated=membership;
+ });}finally{await db.endSession();}
+ return updated;
+}
+
 export async function revokeRefreshToken(refreshToken:string|undefined,requestId?:string){
  if(!refreshToken)return;
  const db=await mongoose.startSession();
