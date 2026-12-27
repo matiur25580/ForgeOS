@@ -45,6 +45,10 @@
 
 ForgeOS is an operations coordination application, not a safety-rated industrial control system. Do not connect it to safety-critical control loops without a separate architecture, threat model and formal safety review.
 
+## Audit checkpoint verification
+
+The owner/admin checkpoint verification endpoint checks two independent properties: the HMAC signature over the checkpoint payload, and the complete tenant audit-ledger prefix through the checkpoint sequence. It rejects missing, reordered, truncated, tampered or cross-tenant ledger entries even when a checkpoint signature itself is valid. A checkpoint remains valid against its historical prefix when later ledger entries are appended. Export checkpoint payloads and retain them outside the application database to protect against a database administrator rewriting both ledger data and locally stored checkpoint records.
+
 ## Authentication and session audit coverage
 
 Successful authentication lifecycle transitions append tenant audit-ledger entries and outbox events inside the same MongoDB transaction as the corresponding session mutation:
