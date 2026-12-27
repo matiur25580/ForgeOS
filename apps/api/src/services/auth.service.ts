@@ -69,7 +69,7 @@ async function revokeSessionFamilyWithAudit(
  const db=await mongoose.startSession();
  try{await db.withTransaction(async()=>{
   const result=await Session.updateMany(
-   {tokenFamily:session.tokenFamily,revokedAt:null},
+   {tokenFamily:session.tokenFamily,userId:session.userId,organizationId:session.organizationId,revokedAt:null},
    {$set:{revokedAt:new Date()}},
    {session:db}
   );
