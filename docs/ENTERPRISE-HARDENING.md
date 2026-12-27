@@ -57,7 +57,7 @@ Successful authentication lifecycle transitions append tenant audit-ledger entri
 - `auth.login_succeeded`: session creation after credential and membership validation.
 - `auth.session_rotated`: refresh-session revocation and replacement-session creation.
 - `auth.logout`: refresh-session revocation.
-- `auth.refresh_reuse_detected`: replay detection and revocation of every still-active session in the token family.
+- `auth.refresh_reuse_detected`: replay detection and revocation of every still-active session in the token family. Revocation is scoped by token-family ID, user ID and organization ID, preventing a duplicated/corrupted family identifier from affecting another user or tenant.
 - `auth.session_expired`: expiry handling and revocation of any remaining active sessions in the token family.
 - `auth.membership_revoked`: revocation of the token family after the user, organization or membership is no longer active.
 
