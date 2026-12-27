@@ -15,6 +15,8 @@ const { Membership } = await import("../models/membership.model.js");
 const { Organization } = await import("../models/organization.model.js");
 const { Session } = await import("../models/session.model.js");
 const { User } = await import("../models/user.model.js");
+const { AuditLedgerEntry, AuditLedgerHead } = await import("../models/audit-ledger.model.js");
+const { AuditOutbox } = await import("../models/audit-outbox.model.js");
 
 let connected = false;
 
@@ -69,8 +71,13 @@ test("concurrent refresh requests cannot create multiple active sessions from on
     assert.equal(new Set(sessions.map(session => session.tokenFamily)).size, 1, "rotation must preserve the token family");
   } finally {
     if (userId && organizationId) {
-      await Session.deleteMany({ userId, organizationId });
-      await Membership.deleteMany({ userId, organizationId });
+      await Promise.all([
+        Session.deleteMany({ userId, organizationId }),
+        Membership.deleteMany({ userId, organizationId }),
+        AuditLedgerEntry.collection.deleteMany({ organizationId: new mongoose.Types.ObjectId(organizationId) }),
+        AuditLedgerHead.deleteMany({ organizationId }),
+        AuditOutbox.deleteMany({ organizationId })
+      ]);
       await Organization.deleteOne({ _id: organizationId });
       await User.deleteOne({ _id: userId });
     } else {
