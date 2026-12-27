@@ -35,7 +35,7 @@
 
 ## Remaining production gates — not claimed as complete
 1. MongoDB-backed integration tests for cross-tenant isolation and concurrency across all resource routes.
-2. Extend transactional audit coverage to registration-created organizations and authentication/session lifecycle events; organizations created through the organizations API and member additions, as well as quality-plan, non-conformance and corrective-action lifecycle writes, are now coupled to the tenant ledger.
+2. Extend transactional audit coverage to remaining organization, membership and session-administration operations; registration, login, refresh rotation, logout, refresh-token replay, session expiry and membership-revocation paths are now coupled to the tenant ledger.
 3. A durable, externally retained, tamper-evident audit ledger and independent verification process; existing domain event collections are not cryptographically immutable.
 4. Keep `package-lock.json` synchronized with workspace manifest changes; use `npm install` to intentionally update it during dependency changes and `npm ci` for clean CI/release installs.
 5. Deployment-specific secret management, TLS termination, WAF/network policy, least-privilege database credentials, backups and tested restore drills.
@@ -53,5 +53,8 @@ Successful authentication lifecycle transitions append tenant audit-ledger entri
 - `auth.login_succeeded`: session creation after credential and membership validation.
 - `auth.session_rotated`: refresh-session revocation and replacement-session creation.
 - `auth.logout`: refresh-session revocation.
+- `auth.refresh_reuse_detected`: replay detection and revocation of every still-active session in the token family.
+- `auth.session_expired`: expiry handling and revocation of any remaining active sessions in the token family.
+- `auth.membership_revoked`: revocation of the token family after the user, organization or membership is no longer active.
 
-Request correlation IDs are propagated from the HTTP layer. Audit metadata deliberately excludes credentials, refresh tokens, cookies, email addresses and other authentication secrets. The `auth-audit-lifecycle.integration.test.ts` replica-set test verifies event ordering, request IDs, outbox delivery records and hash-chain integrity. It is gated by `FORGEOS_MONGODB_INTEGRATION_URI`.
+Request correlation IDs are propagated from the HTTP layer. Audit metadata deliberately excludes credentials, refresh tokens, cookies, email addresses and other authentication secrets. The `auth-audit-lifecycle.integration.test.ts` replica-set test verifies event ordering, request IDs, outbox delivery records, replay/expiry/membership-revocation behavior, token-family invalidation and hash-chain integrity. It is gated by `FORGEOS_MONGODB_INTEGRATION_URI`.
