@@ -89,7 +89,7 @@ test("concurrent refresh requests cannot create multiple active sessions from on
       "payload.action": "auth.refresh_reuse_detected",
       "payload.resourceId": originalSessionId
     }).lean();
-    assert.ok(reuseOutbox, "detected replay must create an audit outbox record");
+    assert.ok(reuseOutbox?.payload, "detected replay must create an audit outbox record with a payload");
     assert.equal(reuseOutbox.sequence, reuseAudit.sequence, "outbox event must correspond to the replay ledger entry");
     assert.equal(reuseOutbox.payload.auditHash, reuseAudit.hash, "outbox must carry the replay ledger hash");
   } finally {
