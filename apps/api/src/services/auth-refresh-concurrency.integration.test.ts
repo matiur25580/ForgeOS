@@ -10,7 +10,7 @@ process.env.API_PREFIX = "/api/v1";
 
 const integrationUri = process.env.FORGEOS_MONGODB_INTEGRATION_URI;
 const mongoose = await import("mongoose").then(module => module.default);
-const { register, rotateSession } = await import("./auth.service.js");
+const { AuthError, register, rotateSession } = await import("./auth.service.js");
 const { Membership } = await import("../models/membership.model.js");
 const { Organization } = await import("../models/organization.model.js");
 const { Session } = await import("../models/session.model.js");
@@ -60,7 +60,12 @@ test("concurrent refresh requests cannot create multiple active sessions from on
     const fulfilled = outcomes.filter(outcome => outcome.status === "fulfilled");
     assert.ok(fulfilled.length <= 1, "a refresh token must not produce more than one successful rotation");
     const rejected = outcomes.filter(outcome => outcome.status === "rejected");
-    assert.ok(rejected.length >= 1, "concurrent reuse must reject at least one request");
+    assert.equal(rejected.length, 1, "exactly one concurrent request must be rejected");
+    const failure = rejected[0];
+    assert.ok(failure && failure.status === "rejected");
+    assert.ok(failure.reason instanceof AuthError, "replay must fail with an authentication error");
+    assert.equal(failure.reason.status, 401);
+    assert.equal(failure.reason.code, "REFRESH_TOKEN_REUSE");
 
     const sessions = await Session.find({ userId, organizationId }).lean();
     assert.equal(sessions.length, fulfilled.length + 1, "only the original session and at most one replacement may exist");
@@ -83,6 +88,8 @@ test("concurrent refresh requests cannot create multiple active sessions from on
       "payload.resourceId": originalSessionId
     }).lean();
     assert.ok(reuseOutbox, "detected replay must create an audit outbox record");
+    assert.equal(reuseOutbox.sequence, reuseAudit.sequence, "outbox event must correspond to the replay ledger entry");
+    assert.equal(reuseOutbox.payload.auditHash, reuseAudit.hash, "outbox must carry the replay ledger hash");
   } finally {
     if (userId && organizationId) {
       await Promise.all([
