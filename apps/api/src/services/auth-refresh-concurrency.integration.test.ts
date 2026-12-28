@@ -9,6 +9,7 @@ process.env.WEB_ORIGIN = "http://localhost:5173";
 process.env.API_PREFIX = "/api/v1";
 
 const integrationUri = process.env.FORGEOS_MONGODB_INTEGRATION_URI;
+const requireIntegration = process.env.CI === "true";
 const mongoose = await import("mongoose").then(module => module.default);
 const { AuthError, register, rotateSession } = await import("./auth.service.js");
 const { Membership } = await import("../models/membership.model.js");
@@ -25,8 +26,9 @@ after(async () => {
 });
 
 test("concurrent refresh requests cannot create multiple active sessions from one refresh token", {
-  skip: !integrationUri
+  skip: !integrationUri && !requireIntegration
 }, async () => {
+  assert.ok(integrationUri, "FORGEOS_MONGODB_INTEGRATION_URI is required in CI; refresh replay coverage must not be skipped");
   if (!connected) {
     await mongoose.connect(integrationUri!);
     connected = true;
