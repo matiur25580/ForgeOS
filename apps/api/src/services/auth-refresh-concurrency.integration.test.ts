@@ -54,9 +54,13 @@ test("concurrent refresh requests cannot create multiple active sessions from on
     organizationId = initial.organization.id;
     originalSessionId = initial.sessionId;
 
+    const requestIds = [
+      `refresh-race-a-${unique}`,
+      `refresh-race-b-${unique}`
+    ];
     const outcomes = await Promise.allSettled([
-      rotateSession(initial.refreshToken, { ipAddress: "127.0.0.1", userAgent: "refresh-race-a" }),
-      rotateSession(initial.refreshToken, { ipAddress: "127.0.0.1", userAgent: "refresh-race-b" })
+      rotateSession(initial.refreshToken, { ipAddress: "127.0.0.1", userAgent: "refresh-race-a" }, requestIds[0]),
+      rotateSession(initial.refreshToken, { ipAddress: "127.0.0.1", userAgent: "refresh-race-b" }, requestIds[1])
     ]);
 
     const fulfilled = outcomes.filter(outcome => outcome.status === "fulfilled");
@@ -84,6 +88,19 @@ test("concurrent refresh requests cannot create multiple active sessions from on
       resourceId: originalSessionId
     }).lean();
     assert.ok(reuseAudit, "detected replay must create an audit ledger entry for the original session");
+    assert.equal(
+      await AuditLedgerEntry.countDocuments({
+        organizationId,
+        action: "auth.refresh_reuse_detected",
+        resourceId: originalSessionId
+      }),
+      1,
+      "one concurrent refresh race must produce exactly one replay audit event"
+    );
+    assert.ok(
+      requestIds.includes(reuseAudit.requestId),
+      "the replay audit event must retain the request ID of the losing concurrent request"
+    );
     const reuseOutbox = await AuditOutbox.findOne({
       organizationId,
       "payload.action": "auth.refresh_reuse_detected",
