@@ -59,16 +59,30 @@ test("concurrent refresh requests cannot create multiple active sessions from on
 
     const fulfilled = outcomes.filter(outcome => outcome.status === "fulfilled");
     assert.ok(fulfilled.length <= 1, "a refresh token must not produce more than one successful rotation");
+    const rejected = outcomes.filter(outcome => outcome.status === "rejected");
+    assert.ok(rejected.length >= 1, "concurrent reuse must reject at least one request");
 
     const sessions = await Session.find({ userId, organizationId }).lean();
     assert.equal(sessions.length, fulfilled.length + 1, "only the original session and at most one replacement may exist");
     const original = await Session.findById(originalSessionId).lean();
     assert.ok(original?.revokedAt, "the original refresh session must be revoked");
     assert.ok(
-      sessions.filter(session => session.revokedAt === null).length <= 1,
-      "a refresh race must never leave multiple active sessions"
+      sessions.every(session => session.revokedAt instanceof Date),
+      "detected replay must revoke every session in the token family, including any replacement"
     );
     assert.equal(new Set(sessions.map(session => session.tokenFamily)).size, 1, "rotation must preserve the token family");
+    const reuseAudit = await AuditLedgerEntry.findOne({
+      organizationId,
+      action: "auth.refresh_reuse_detected",
+      resourceId: originalSessionId
+    }).lean();
+    assert.ok(reuseAudit, "detected replay must create an audit ledger entry for the original session");
+    const reuseOutbox = await AuditOutbox.findOne({
+      organizationId,
+      "payload.action": "auth.refresh_reuse_detected",
+      "payload.resourceId": originalSessionId
+    }).lean();
+    assert.ok(reuseOutbox, "detected replay must create an audit outbox record");
   } finally {
     if (userId && organizationId) {
       await Promise.all([
