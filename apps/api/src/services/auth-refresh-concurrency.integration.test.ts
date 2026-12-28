@@ -97,6 +97,7 @@ test("concurrent refresh requests cannot create multiple active sessions from on
       1,
       "one concurrent refresh race must produce exactly one replay audit event"
     );
+    assert.ok(reuseAudit.requestId, "the replay audit event must include a request ID");
     assert.ok(
       requestIds.includes(reuseAudit.requestId),
       "the replay audit event must retain the request ID of the losing concurrent request"
